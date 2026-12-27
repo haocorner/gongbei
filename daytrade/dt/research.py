@@ -1,5 +1,6 @@
 """影子研究（2026-12-24 使用者追加）：Day-type／ORB 回測／VWAP 回踩／盤中 RS；
 2026-12-26 使用者拍板追加斐波回踩（5 分 K BOS＋回踩 0.7–0.79 區）。
+2026-12-27 使用者拍板追加 ETF 被動買賣盤推估影子（見 etf_passive）。
 全部影子記錄統計，不改選股、不推播、不佔分倉；用既有 1 分 K 存檔（data/minutes）回推，
 取樣稀疏（約每分鐘一輪全市場掃描），結果只看方向、累積 20 個交易日再議。
 """
@@ -174,6 +175,82 @@ def _agg(rets):
             "winRate": round(sum(r > 0 for r in rets) / len(rets) * 100)}
 
 
+# ---------- ETF 被動買賣盤推估影子（2026-12-27 使用者拍板） ----------
+# 概念：ETF 成分股調整（換股）與申購贖回會在成分股留下規模遠大於主動投信的
+# 投信買賣超。現有資料源有每日個股投信買賣超（快照 inst）與成交值，但沒有
+# 各投信每日 ETF 持股/申贖清單的穩定免費官方 API（各投信官網格式不一），
+# 因此本影子以「投信買賣超金額佔當日成交值比例＋金額門檻」推估被動盤事件，
+# ETF 成分調整清單本身標示資料不足、不補假值。只記錄對照後續報酬，
+# 不改選股/計分/推播/分倉；2026-12-28 起前向記錄（不回推歷史灌樣本），
+# 累積 20 個交易日且事件 n>=30 才評估是否升級。
+ETF_START = "2026-12-28"
+ETF_RATIO_MIN = 15.0        # 投信買賣超金額 / 當日成交值 %
+ETF_AMT_MIN = 3e8           # 投信買賣超金額下限（元），排除小額主動投信
+ETF_DEDUP_DAYS = 5          # 同股同向 5 個交易日內只計一次（換股波段去重）
+
+
+def _etf_day_rows(snap):
+    """單日被動盤推估列：[{code,name,amt(億),ratio%}]，依金額絕對值排序。"""
+    quotes, inst = snap.get("quotes") or {}, snap.get("inst") or {}
+    rows = []
+    for code, q in quotes.items():
+        if len(code) != 4 or not code.isdigit() or code.startswith("00"):
+            continue
+        trust = (inst.get(code) or {}).get("trust")
+        close, value = q.get("close"), q.get("value")
+        if not trust or not close or not value:
+            continue
+        amt = trust * close
+        ratio = amt / value * 100
+        if abs(ratio) >= ETF_RATIO_MIN and abs(amt) >= ETF_AMT_MIN:
+            rows.append({"code": code, "name": q.get("name") or "",
+                         "amt": round(amt / 1e8, 1), "ratio": round(ratio, 1)})
+    return sorted(rows, key=lambda r: -abs(r["amt"]))
+
+
+def etf_passive(snaps):
+    """ETF 被動買賣盤影子彙總：最新日推估名單＋前向事件後續報酬對照。
+
+    事件＝ETF_START 後被動盤規模投信買/賣超（去重後），以事件日收盤為基準
+    對照 +1/+5/+20 交易日報酬（未扣成本，賣盤組負值代表續跌）。
+    """
+    snaps = [s for s in (snaps or []) if s.get("inst") and s.get("quotes")]
+    snaps = sorted(snaps, key=lambda s: s.get("date") or "")
+    if not snaps:
+        return {"date": None, "days": 0, "events": 0, "topBuy": [], "topSell": [],
+                "buy": {}, "sell": {}, "start": ETF_START}
+    latest = snaps[-1]
+    rows = _etf_day_rows(latest)
+    closes = [{c: q.get("close") for c, q in (s.get("quotes") or {}).items()}
+              for s in snaps]
+    seen, events = {}, []
+    for i, snap in enumerate(snaps):
+        if (snap.get("date") or "") < ETF_START:
+            continue
+        for r in _etf_day_rows(snap):
+            side = "buy" if r["amt"] > 0 else "sell"
+            key = (r["code"], side)
+            if key in seen and i - seen[key] <= ETF_DEDUP_DAYS:
+                continue
+            seen[key] = i
+            base = closes[i].get(r["code"])
+            fwd = {}
+            for n in (1, 5, 20):
+                px = closes[i + n].get(r["code"]) if i + n < len(snaps) else None
+                fwd[n] = round((px / base - 1) * 100, 2) if base and px else None
+            events.append({"side": side, "fwd": fwd})
+    def agg(side, n):
+        return _agg([e["fwd"][n] for e in events if e["side"] == side])
+    return {"date": latest.get("date"),
+            "days": sum(1 for s in snaps if (s.get("date") or "") >= ETF_START),
+            "events": len(events),
+            "topBuy": [r for r in rows if r["amt"] > 0][:5],
+            "topSell": [r for r in rows if r["amt"] < 0][:5],
+            "buy": {f"d{n}": agg("buy", n) for n in (1, 5, 20)},
+            "sell": {f"d{n}": agg("sell", n) for n in (1, 5, 20)},
+            "start": ETF_START}
+
+
 def build(minutes_dir="data/minutes", snaps=None, idx_changes=None):
     """彙總影子研究：{dayTypes, orb, vwapPullback, fibPullback, rsStrong, rsWeak, days}。"""
     snaps = snaps or []
@@ -208,5 +285,5 @@ def build(minutes_dir="data/minutes", snaps=None, idx_changes=None):
             if r:
                 (rs_s if r[0] >= 2 else rs_w if r[0] <= -2 else []).append(r[1])
     return {"dayTypes": day_types, "orb": _agg(orb), "vwapPullback": _agg(vwap),
-            "fibPullback": _agg(fib),
+            "fibPullback": _agg(fib), "etfPassive": etf_passive(snaps),
             "rsStrong": _agg(rs_s), "rsWeak": _agg(rs_w), "days": days}

@@ -92,3 +92,27 @@ class TestFibPullback(unittest.TestCase):
                 ["0930", 99.9, 10], ["1300", 101, 10]]
         r = research.fib_pullback_trade(bars)
         assert r == round((100 / 100.8 - 1) * 100 - research.COST, 2), r
+
+
+class TestEtfPassive(unittest.TestCase):
+    def _snap(self, date, close, trust):
+        return {"date": date,
+                "quotes": {"1234": {"name": "測試股", "close": close, "value": 1e9}},
+                "inst": {"1234": {"trust": trust}}}
+
+    def test_threshold_and_forward_only(self):
+        from dt import research
+        # 12/24 事件在起始日前：只進最新名單預覽，不計入前向事件
+        snaps = [self._snap("2026-12-24", 100, 5_000_000)]  # 5億/10億=50%
+        r = research.etf_passive(snaps)
+        assert r["events"] == 0 and r["topBuy"][0]["code"] == "1234"
+        # 起始日後事件＋去重（連兩日同向只計一次）＋d1 對照
+        snaps = [self._snap("2026-12-28", 100, 5_000_000),
+                 self._snap("2026-12-29", 110, 5_000_000),
+                 self._snap("2026-12-30", 121, 0)]
+        r = research.etf_passive(snaps)
+        assert r["events"] == 1 and r["days"] == 3, r
+        assert r["buy"]["d1"] == {"n": 1, "avgPct": 10.0, "winRate": 100}, r["buy"]
+        # 小額/低比例不算被動盤
+        r = research.etf_passive([self._snap("2026-12-28", 100, 100_000)])
+        assert r["events"] == 0 and not r["topBuy"]

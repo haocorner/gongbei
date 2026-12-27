@@ -3332,6 +3332,24 @@ function shadowPage() {
   add("研究", "ORB 回測進場", eta(rd, 20), rstat(rs.orb) + "（無濾網取樣，初步為負）", "累積 20 日再議");
   add("研究", "VWAP 回踩（全市場取樣）", eta(rd, 20), rstat(rs.vwapPullback) + "（無濾網取樣，初步為負）", "累積 20 日再議");
   add("研究", "斐波回踩（5分BOS＋0.7–0.79區）", eta(rd, 20), rstat(rs.fibPullback) + "（無濾網取樣，12/26 新增）", "累積 20 日再議");
+  var ep = rs.etfPassive || {};
+  var epList = function (rows) {
+    return (rows || []).map(function (r) {
+      return r.code + " " + r.name + " " + (r.amt > 0 ? "+" : "") + r.amt + "億（佔成交值 " + r.ratio + "%）";
+    }).join("、") || "無";
+  };
+  var epFwd = function (g) {
+    return ["d1", "d5", "d20"].map(function (k) {
+      var x = (g || {})[k];
+      return k.replace("d", "") + "日 " + (x && x.n ? x.n + "筆・平均 " + fp(x.avgPct) : "累積中");
+    }).join("・");
+  };
+  add("研究", "ETF 被動買賣盤推估", eta(ep.days || 0, 20),
+    (ep.date ? ep.date + " 推估被動買盤：" + epList(ep.topBuy) + "；被動賣盤：" + epList(ep.topSell) + "。" : "") +
+    "前向事件 " + (ep.events || 0) + " 筆（" + (ep.start || "2026-12-28") + " 起、同股同向 5 日去重）；買盤後 " + epFwd(ep.buy) +
+    "；賣盤後 " + epFwd(ep.sell) + "（未扣成本）。以投信買賣超金額佔成交值≥15% 且≥3億推估 ETF 換股/申贖被動盤；" +
+    "ETF 成分調整官方清單無穩定免費資料源、資料不足不補值（12/27 新增）",
+    "累積 20 日且事件 n≥30 再議");
   add("研究", "盤中相對強弱 RS", eta(rd, 20),
     "RS強 " + rstat(rs.rsStrong) + "；RS弱 " + rstat(rs.rsWeak) + "（均值回歸方向）", "累積 20 日再議");
   // 波段影子

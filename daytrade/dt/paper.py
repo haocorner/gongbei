@@ -493,7 +493,7 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
         "sealTop5": _top5("sealQ"), "valTop5": _top5("val")})
     try:   # 影子研究前4項（Day-type/ORB/VWAP回踩/盤中RS）：只統計不改選股推播
         from . import research as _research, store as _store
-        shadow_out["research"] = _research.build(snaps=_store.load_last(30), idx_changes=idx_changes)
+        shadow_out["research"] = _research.build(snaps=_store.load_last(90), idx_changes=idx_changes)  # 90 日供 ETF 影子 +20 日對照
     except Exception:  # noqa: BLE001
         shadow_out["research"] = None
     bucket_rows = []
