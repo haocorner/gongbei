@@ -252,6 +252,20 @@ class TLive(unittest.TestCase):
         rep = json.load(open("docs/debug-live.json", encoding="utf-8"))
         self.assertEqual(sum(1 for s in rep["steps"] if s["name"] == "heartbeat"), 0)
 
+    def test_run_live_records_day_exit(self):   # 13:20 出場提醒有沒有送出記進偵錯報告（2026-12-27）
+        os.makedirs("docs")
+        clock = FakeClock(datetime(2026, 12, 9, 13, 18, tzinfo=TZ))
+        state = {"v": 0}
+        def script(t):
+            state["v"] += 10
+            return [msg("AAA", "101", state["v"])]
+        mis = FakeMis(clock, script)
+        code = live.run_live({"live": {"watch": ["AAA"], "end": "13:22"}}, None, sleep=clock.sleep, now_fn=clock.now, mis=mis)
+        self.assertEqual(code, 0)
+        rep = json.load(open("docs/debug-live.json", encoding="utf-8"))
+        info = [s for s in rep["steps"] if s["name"] == "summary"][0]["infos"]
+        self.assertEqual(info["day_exit"], {"rows": 0, "sent": False})
+
     def test_run_live_gives_up_when_never_succeeds(self):
         os.makedirs("docs")
         clock = FakeClock(datetime(2026, 12, 9, 9, 0, tzinfo=TZ))

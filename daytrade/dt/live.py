@@ -1636,6 +1636,22 @@ def resolve_ex(T):
 _NFILT = None
 
 
+DISC_RULES = (("⏸️", "", "不進"), ("🎯", "進場確認", "進場確認"), ("🚫", "依規則不追", "跳空不追"),
+              ("🛑", "", "停損"), ("🔒", "保本出場", "保本出場"), ("🔒", "停損上移", "停損上移"),
+              ("✅", "先出一半", "出一半"), ("✅", "到達目標", "到目標（參考）"), ("🏁", "", "移動停利"))
+
+
+def count_discipline(stats, text):
+    """紀律下單通知分項計數（2026-12-27）：偵錯報告 discipline 欄，例行檢查逐項核對用。
+    依開頭符號＋關鍵字判斷；不論 Discord 是否送出（篩選、失敗）都算。"""
+    t = text or ""
+    for mk, kw, name in DISC_RULES:
+        if t.startswith(mk) and kw in t:
+            d = stats.setdefault("discipline", {})
+            d[name] = d.get(name, 0) + 1
+            return
+
+
 def dc_send(text, stats, event=None, meta=None, category=None):
     """分類路由（2026-12-23）：當沖/我的追蹤/大單訊號/反彈訊號/隔日沖/盤前盤後，每則只送一個頻道。
     event/meta 給通知篩選用：不符合不推、計 filtered，記錄照常。"""
@@ -2063,6 +2079,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
                 active = active or q["v"] > 0
                 for text in texts:
                     stats["alerts"] += 1
+                    count_discipline(stats, text)
                     dc_send(text, stats, category=feed_dc_category(text, T.get(q["code"])), event=nf.classify_text(text))
                     print("🔔", text)
             for text in mon.rebound(ts):
@@ -2114,9 +2131,13 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             if now_fn() >= hm("13:20", today) and once("day_exit"):   # 13:20 收盤出場提醒：當沖部位＋急跌翻紅隔日沖
                 for text, _cat in ((daytrade_exit_text(mon), "daytrade"),
                                    (overnight_exit_text(on_prev, mon.quotes, "rc") if on_prev else None, "overnight")):
+                    if _cat == "daytrade":   # 13:20 出場提醒：記下有沒有部位、有沒有送出（2026-12-27）
+                        stats["day_exit"] = {"rows": text.count("\n") if text else 0, "sent": False}
                     if text:
                         stats["alerts"] += 1
-                        dc_send(text, stats, category=_cat)
+                        ok = dc_send(text, stats, category=_cat)
+                        if _cat == "daytrade":
+                            stats["day_exit"]["sent"] = bool(ok)
             if stats["polls"] % 2 == 1:   # 台指期約每 30 秒抓一次（網站即時圖用）
                 mon.feed_fut(fetch_fut_quote(cfg), ts)
             if stats["polls"] % 4 == 3:   # 到價提醒清單約每分鐘同步一次（盤中新增即生效）
