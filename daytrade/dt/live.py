@@ -1195,7 +1195,7 @@ class Mis:
         return out
 
 
-ALERTS_URL = "https://playhere888-cat.github.io/gongbei/data/alerts.json"
+ALERTS_URL = "https://haocorner.github.io/gongbei/data/alerts.json"
 
 
 def fetch_alerts():

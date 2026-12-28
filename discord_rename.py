@@ -222,7 +222,7 @@ PANEL_CHANNELS = [  # (頻道名, 優先 type, 面板種類)；公告 type 5 需
     ("💌-客服專區", 0, "service"),
     ("👩‍💼-ai客服助理", 0, "assistant"),
 ]
-SITE_URL = "https://playhere888-cat.github.io/gongbei/"
+SITE_URL = "https://haocorner.github.io/gongbei/"
 # Discord 權限位元（官方 Permissions 文件）
 PERM_VIEW_CHANNEL = 1 << 10        # 檢視頻道
 PERM_SEND_MESSAGES = 1 << 11       # 傳送訊息

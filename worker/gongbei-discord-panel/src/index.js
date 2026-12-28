@@ -8,7 +8,7 @@
 //   選填 SITE_URL（預設公杯會網站）
 
 const API = "https://discord.com/api/v10";
-const DEFAULT_SITE = "https://playhere888-cat.github.io/gongbei/";
+const DEFAULT_SITE = "https://haocorner.github.io/gongbei/";
 const DISCLAIMER =
   "僅供學習與資訊整理，不構成投資建議、不代下單；進出場與風險請自行判斷。";
 
