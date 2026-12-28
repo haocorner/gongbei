@@ -1,6 +1,6 @@
 {
  "tradeDate": "2026-12-29",
- "generatedAt": "2026-12-28T17:50:05+08:00",
+ "generatedAt": "2026-12-28T18:09:11+08:00",
  "reason": null,
  "warnings": [],
  "picks": [
@@ -203,14 +203,6 @@
     "name": "中再保",
     "market": "TWSE",
     "prevClose": 50.7,
-    "canShort": true,
-    "prevLimitUp": true
-   },
-   {
-    "symbol": "3441",
-    "name": "聯一光",
-    "market": "TPEX",
-    "prevClose": 136.5,
     "canShort": true,
     "prevLimitUp": true
    },
