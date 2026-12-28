@@ -3,7 +3,7 @@
 版本：2026-12-20。開工前先讀全域偏好，再讀本檔；衝突時本檔優先。
 
 ## 專案
-- Repo：playhere888-cat/gongbei；網站：https://playhere888-cat.github.io/gongbei/
+- Repo（2026-12-28 帳號由 playhere888-cat 改名）：haocorner/gongbei；網站：https://haocorner.github.io/gongbei/
 - 台股當沖候選篩選＋盤勢判斷＋Discord 通知＋紙上模擬帳戶。
 
 ## 鐵則

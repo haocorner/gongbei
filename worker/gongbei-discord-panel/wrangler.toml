@@ -7,4 +7,4 @@ workers_dev = true
 #   DISCORD_PUBLIC_KEY / DISCORD_BOT_TOKEN / DISCORD_APPLICATION_ID
 #   選填 DISCORD_ADMIN_ROLE_ID
 [vars]
-SITE_URL = "https://playhere888-cat.github.io/gongbei/"
+SITE_URL = "https://haocorner.github.io/gongbei/"

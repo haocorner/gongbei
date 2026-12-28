@@ -1,6 +1,6 @@
 // 公杯會追蹤清單同步 Worker：網站加入/取消即寫入 KV，盤中監控讀取。
 // 限制：只接受公杯會網站來源、CORS 鎖定、清單上限 50 檔、代碼格式驗證。
-const ORIGIN = "https://playhere888-cat.github.io";
+const ORIGIN = "https://haocorner.github.io";
 function cors() {
   return {"Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
           "Access-Control-Allow-Headers": "Content-Type", "Content-Type": "application/json"};

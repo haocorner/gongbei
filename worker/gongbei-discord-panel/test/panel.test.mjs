@@ -62,7 +62,7 @@ test("按鈕：客服表單開 Modal、FAQ ephemeral、候選附網站與免責"
   const cand = await handleInteraction(ENV,
     { type: 3, data: { custom_id: "gongbei:candidates" } }, {});
   assert.match(cand.data.embeds[0].description,
-    /playhere888-cat\.github\.io\/gongbei/);
+    /haocorner\.github\.io\/gongbei/);
   assert.match(cand.data.embeds[0].footer.text, /不構成投資建議/);
 });
 
