@@ -26,6 +26,8 @@
 當天的大單／大掛單／策略訊號寫到 docs/data/live_events.json，網站總覽會列出。
 來源是 MIS 公開網頁用的非官方介面，延遲約 5 秒；不是逐筆資料，也看不到法人盤中買賣。
 """
+import http.client
+import io
 import json
 import os
 import re
@@ -1011,32 +1013,93 @@ class Monitor:
         return out
 
 
+class KeepAlive:
+    """重用同一條連線的 GET（帶 cookie）。每個請求都重新查 DNS、握手一次，盤中很容易卡住；12/28 實測同一條連線每批約 0.2 秒，重新連線約 0.9 秒。"""
+    IDLE = 18   # 閒置約 20～30 秒對方會自己關掉，超過就先換新的
+
+    def __init__(self):
+        self.jar, self.conn, self.host, self.last = CookieJar(), None, None, 0.0
+        self.stage = "connect"   # 失敗當下在做什麼：connect＝還沒連上，read＝連上了在等回應
+
+    def close(self):
+        if self.conn:
+            self.conn.close()
+        self.conn = None
+
+    def _once(self, req, timeout):
+        u = urllib.parse.urlsplit(req.full_url)
+        if self.conn and (self.host != u.netloc or time.monotonic() - self.last > self.IDLE):
+            self.close()
+        self.stage = "connect"
+        if self.conn is None:
+            self.host = u.netloc
+            self.conn = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=timeout)
+            self.conn.connect()
+        self.stage = "read"
+        self.conn.sock.settimeout(timeout)
+        self.jar.add_cookie_header(req)
+        self.conn.request("GET", u.path + (f"?{u.query}" if u.query else ""), headers=dict(req.header_items()))
+        r = self.conn.getresponse()
+        body = r.read()
+        self.jar.extract_cookies(r, req)
+        self.last = time.monotonic()
+        if r.will_close:
+            self.close()
+        return r, body
+
+    def open(self, req, timeout=None, hops=3):
+        reused = self.conn is not None
+        try:
+            try:
+                r, body = self._once(req, timeout)
+            except (ConnectionError, http.client.BadStatusLine):
+                self.close()
+                if not reused:
+                    raise
+                r, body = self._once(req, timeout)   # 舊連線剛好被對方關掉：換新連線補送一次
+        except Exception:
+            self.close()   # 逾時、讀到一半斷線的連線不能再用
+            raise
+        if r.status in (301, 302, 303, 307, 308) and r.getheader("Location") and hops:
+            to = urllib.parse.urljoin(req.full_url, r.getheader("Location"))
+            if urllib.parse.urlsplit(to).netloc == urllib.parse.urlsplit(req.full_url).netloc:
+                return self.open(urllib.request.Request(to, headers=UA), timeout, hops - 1)
+        if r.status >= 300:
+            raise urllib.error.HTTPError(req.full_url, r.status, r.reason, r.headers, None)
+        return io.BytesIO(body)
+
+
 class Mis:
     HOME = ["https://mis.twse.com.tw/stock/index?lang=zhHant", "https://mis.twse.com.tw/stock/index.jsp"]
     API = ["https://mis.twse.com.tw/stock/api/getStockInfo.jsp"]
 
-    RETRIES, RETRY_WAIT = 2, (1.5, 3.0)  # 網路暫時性錯誤（DNS 查不到、連線被斷、逾時）隔 1.5／3 秒再試
+    RETRIES, RETRY_WAIT = 2, (1.5, 3.0)  # 暫時性錯誤（DNS 查不到、連線被斷、逾時、空白回應）隔 1.5／3 秒再試
+    GAP = 2.0   # 兩次請求至少隔幾秒：連續快打時第一次幾乎都失敗（12/28 約 1400 次抓取只有一成多第一次就成功）
 
     def __init__(self, sleep=time.sleep):
-        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+        self.op = KeepAlive()
         self.ready, self.notes, self.sleep = False, [], sleep
+        self.last, self.took, self.sent = None, [], 0   # 上次請求結束時間、成功請求各花幾秒、總請求數
         self.retry_ok, self.retry_kinds = 0, {}  # 靠重試救回的次數；各類暫時性錯誤出現次數
 
     @staticmethod
     def transient(ex):
-        """暫時性網路錯誤才重試；HTTP 錯誤碼（已轉 RuntimeError）、JSON 壞掉等不重試。"""
+        """暫時性錯誤才重試；HTTP 錯誤碼（已轉 RuntimeError）不重試。空白或不完整的回應（JSON 解不開）算暫時性：12/28 估計有兩百多批因此直接放棄。"""
         if isinstance(ex, urllib.error.HTTPError):
             return False
-        return isinstance(ex, (urllib.error.URLError, TimeoutError, ConnectionError, OSError))
+        return isinstance(ex, (OSError, http.client.HTTPException, ValueError))   # URLError、TimeoutError、ConnectionError 都是 OSError
 
     @staticmethod
     def kind(ex):
+        if isinstance(ex, ValueError):
+            return "empty"
         r = repr(getattr(ex, "reason", ex))
         return ("dns" if "gaierror" in r or "Name or service" in r or "No address" in r
                 else "timeout" if "timed out" in r.lower() or "Timeout" in r
                 else "reset" if "Reset" in r or "Refused" in r or "Aborted" in r else "other")
 
-    TIMEOUT = 6   # 正常回應不到 1 秒；原本等 15 秒，12/24 逾時 345 次，全市場一輪拖到 4 分鐘以上（2026-12-25）
+    # 15 秒（12/24）逾時 345 次、6 秒（12/28）逾時 1557 次，抓到的反而更少：盤中有些回應慢但會來，切太短等於白等再重問一次
+    TIMEOUT = 10
 
     def _get(self, url, timeout=None):
         req = urllib.request.Request(url, headers=UA)
@@ -1044,7 +1107,9 @@ class Mis:
             with self.op.open(req, timeout=timeout or self.TIMEOUT) as r:
                 return r.read()
         except urllib.error.HTTPError as ex:  # 讓錯誤訊息帶上網址，除錯才知道哪一個網址壞了
-            raise RuntimeError(f"HTTP {ex.code} {url.split('?')[0]}") from None
+            err = RuntimeError(f"HTTP {ex.code} {url.split('?')[0]}")
+            err.code = ex.code
+            raise err from None
 
     def _warm(self):
         """先開首頁拿 cookie；首頁網址改過也沒關係，失敗只記錄，不中斷。"""
@@ -1057,27 +1122,54 @@ class Mis:
                 self.notes.append(f"cookie 失敗: {redact(ex)[:120]}")
         self.ready = True
 
-    def fetch(self, exch):
+    def fetch_once(self, exch):
+        """只問一次、不原地重試（全市場掃描用：失敗的那批排到最後再補）。"""
+        return self.fetch(exch, retries=0)
+
+    def fetch(self, exch, retries=None):
+        retries = self.RETRIES if retries is None else retries
+        if self.last is not None and time.monotonic() - self.last < self.GAP:
+            self.sleep(self.GAP - (time.monotonic() - self.last))
+        try:
+            return self._fetch(exch, retries)
+        finally:
+            self.last = time.monotonic()
+
+    def _fetch(self, exch, retries):
         if not self.ready:
             self._warm()
         q = "?ex_ch=" + urllib.parse.quote("|".join(exch), safe="|_.") + f"&json=1&delay=0&_={int(time.time() * 1000)}"
         last = None
         for base in self.API:
-            for i in range(self.RETRIES + 1):
+            for i in range(retries + 1):
+                t = time.monotonic()
+                self.sent += 1
                 try:
                     raw = self._get(base + q)
+                    arr = json.loads(raw.decode("utf-8", "replace")).get("msgArray", [])
+                    self.took.append(time.monotonic() - t)
                     if i:
                         self.retry_ok += 1
-                    return raw, json.loads(raw.decode("utf-8", "replace")).get("msgArray", [])
+                    return raw, arr
                 except Exception as ex:  # noqa: BLE001
                     last = ex
                     if not self.transient(ex):
                         break
                     k = self.kind(ex)
+                    if k == "timeout" and getattr(self.op, "stage", None) == "connect":
+                        k = "timeout_connect"   # 連都連不上，和連上了但回應太慢分開記
                     self.retry_kinds[k] = self.retry_kinds.get(k, 0) + 1
-                    if i < self.RETRIES:
+                    if i < retries:
                         self.sleep(self.RETRY_WAIT[min(i, len(self.RETRY_WAIT) - 1)])
         raise last
+
+    def summary(self):
+        """請求次數與回應時間，寫進偵錯報告。"""
+        g = sorted(self.took)
+        out = {"請求數": self.sent, "成功": len(g), "失敗原因": dict(self.retry_kinds)}
+        if g:
+            out.update({"回應中位數秒": round(g[len(g) // 2], 2), "回應九成內秒": round(g[int(len(g) * 0.9)], 2), "回應最長秒": round(g[-1], 2)})
+        return out
 
 
 ALERTS_URL = "https://playhere888-cat.github.io/gongbei/data/alerts.json"
@@ -1927,7 +2019,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             mon.uinfo[s.get("code")] = {"name": s.get("name"), "x": s.get("x") or [], "dt": (s.get("e") or {}).get("dt", True),
                                         "dts": (s.get("e") or {}).get("dts", False),
                                         "avgVal": sum(t5) / len(t5) * 1e6 if t5 else None}   # t：成交值（百萬元）
-        uni_chunks = [_codes[i:i + 40] for i in range(0, len(_codes), 40)]
+        uni_chunks = [_codes[i:i + SCAN_BATCH] for i in range(0, len(_codes), SCAN_BATCH)]
         try:
             mon.prof = load_profiles(today.strftime("%Y-%m-%d"), win=lc["pick_win_sec"] // 60)
             run.note(f"同時段量能基準：{len(mon.prof)} 檔（近 5 日 1 分 K；沒有的用近 5 日均量 ÷ 54）")
@@ -2016,7 +2108,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     gw.restore(mon.events, T)
     if gw.picked:
         exch = resolve_ex(T)
-    scan_at, scan = None, {"rounds": 0, "failed_chunks": 0, "bad_rows": 0, "gaps": []}
+    scan_at, scan = None, new_scan()
     while now_fn() < end:
         t0 = now_fn()
         if t0 < opening:  # 09:00 前是試撮，價格不是成交價，不輪詢也不通知
@@ -2206,6 +2298,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             write_events(mon, today.strftime("%Y-%m-%d"), ts)   # 每輪更新即時指數檔，網站輪詢讀取
         if (now_fn() - last_report).total_seconds() > lc["report_every_min"] * 60:
             last_report = now_fn()
+            stats["scan"], stats["mis"] = scan_summary(scan), mis.summary() if hasattr(mis, "summary") else None
             write_report(run, stats)
             write_events(mon, today.strftime("%Y-%m-%d"))
         # 扣掉這輪花掉的時間；連續失敗時逐步拉長間隔（最多 4 倍），別一直敲被擋的伺服器
@@ -2224,7 +2317,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
         save_flow(mon, today.strftime("%Y-%m-%d"), fe, pe, ge)  # 無訊號日也存零筆結算，自檢才分得清「無訊號」與「沒結算」
     except Exception as ex:  # noqa: BLE001
         run.note(f"大單訊號結算失敗：{ex!r}"[:200])
-    stats["scan"] = scan_summary(scan)
+    stats["scan"], stats["mis"] = scan_summary(scan), mis.summary() if hasattr(mis, "summary") else None
     if mon.pstat:
         run.note("盤中選股診斷：" + "、".join(f"{k} {v}" for k, v in mon.pstat.items()))
     write_events(mon, today.strftime("%Y-%m-%d"))
@@ -2252,22 +2345,44 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     return finish(run, stats)
 
 
-def scan_universe(mon, mis, chunks, now_fn, scan, max_failed=3):
+SCAN_BATCH = 120    # 一批幾檔：原本 40 檔要連問 12 次；12/28 收盤後實測 160 檔也正常回應，取 120 檔（4 次）留餘裕
+SCAN_BUDGET = 45    # 一輪最多花幾秒：太久會拖到候選股的停損／到價檢查
+
+
+def new_scan():
+    return {"rounds": 0, "chunks": 0, "failed_chunks": 0, "rescued": 0, "refused": 0, "bad_rows": 0, "gaps": [], "seen": {}}
+
+
+def scan_universe(mon, mis, chunks, now_fn, scan, max_failed=5, tries=3):
     """收錄清單掃一輪：回傳（大單打入、盤中選股、大單連買連賣、隔日沖進場）。
-    一批抓不到就跳過、繼續下一批（連續失敗 max_failed 批才放棄這一輪）；單檔資料怪異只略過那一檔。"""
-    flows, ups, stks, ons, failed = [], [], [], [], 0
-    for chunk in chunks:
+    先把每一批各問一次，失敗的排到最後再補（最多 tries 次、整輪 SCAN_BUDGET 秒）；每輪換一批開頭，時間不夠時不會永遠漏同一群股票。
+    以前失敗就原地重試、連續 3 批失敗整輪放棄，排後面的批次幾乎輪不到（12/28 最後幾批全天只更新約 30 次）。
+    對方明確拒絕（401/403/429）就停掉這一輪，不硬敲。單檔資料怪異只略過那一檔。"""
+    flows, ups, stks, ons, streak = [], [], [], [], 0
+    fetch, t0 = getattr(mis, "fetch_once", mis.fetch), now_fn()
+    k = scan["rounds"] % len(chunks) if chunks else 0
+    todo = deque((c, 1) for c in chunks[k:] + chunks[:k])
+    missing = len(todo)
+    while todo and streak < max_failed and (now_fn() - t0).total_seconds() < SCAN_BUDGET:
+        chunk, n = todo.popleft()
         try:
-            _raw, arr = mis.fetch(chunk)
-        except Exception:  # noqa: BLE001
-            failed += 1
-            scan["failed_chunks"] += 1
-            if failed >= max_failed:
+            _raw, arr = fetch(chunk)
+            if not arr:
+                raise ValueError("空的 msgArray")
+        except Exception as ex:  # noqa: BLE001
+            if getattr(ex, "code", None) in (401, 403, 429):
+                scan["refused"] += 1
                 break
+            streak += 1
+            if n < tries:
+                todo.append((chunk, n + 1))
             continue
-        failed = 0
+        streak = 0
+        missing -= 1
+        scan["rescued"] += n > 1
         ts = now_fn().timestamp()   # 用這一批實際抓到的時間，量的增減才對得上秒數
-        for m in arr or []:
+        scan["seen"].setdefault(chunk[0], []).append(ts)
+        for m in arr:
             try:
                 q = parse_msg(m)
                 for out, fn in ((flows, mon.flow), (ups, mon.pick), (stks, mon.streak), (ons, mon.overnight_entry)):
@@ -2279,15 +2394,22 @@ def scan_universe(mon, mis, chunks, now_fn, scan, max_failed=3):
             except Exception:  # noqa: BLE001
                 scan["bad_rows"] += 1
     scan["rounds"] += 1
+    scan["chunks"] += len(chunks)
+    scan["failed_chunks"] += missing
     return flows, ups, stks, ons
 
 
 def scan_summary(scan):
-    """掃描間隔統計，寫進偵錯報告；樣本隔太久時大單／盤中選股訊號會漏。"""
+    """掃描統計，寫進偵錯報告。「每輪間隔」只代表多久開始掃一輪；股票有沒有真的更新要看成功率與「每檔更新間隔」，隔超過 150 秒的樣本訊號不採用。"""
     g = sorted(scan["gaps"])
-    out = {"輪數": scan["rounds"], "失敗批數": scan["failed_chunks"], "略過筆數": scan["bad_rows"]}
+    out = {"輪數": scan["rounds"], "失敗批數": scan["failed_chunks"], "補抓成功批數": scan["rescued"], "被拒絕次數": scan["refused"], "略過筆數": scan["bad_rows"]}
+    if scan["chunks"]:
+        out["批次成功率%"] = round((1 - scan["failed_chunks"] / scan["chunks"]) * 100)
     if g:
         out.update({"間隔中位數秒": round(g[len(g) // 2]), "最長秒": round(g[-1]), "超過150秒次數": sum(x > 150 for x in g)})
+    u = sorted(b - a for t in scan["seen"].values() for a, b in zip(t, t[1:]))
+    if u:
+        out.update({"每檔更新間隔中位數秒": round(u[len(u) // 2]), "每檔更新最長秒": round(u[-1]), "每檔更新超過150秒%": round(sum(x > 150 for x in u) / len(u) * 100)})
     return out
 
 
@@ -2305,8 +2427,8 @@ def finish(run, stats):
         for k, v in stats.items():
             st.info(k, v)
         sc = stats.get("scan") or {}
-        if sc.get("間隔中位數秒", 0) > 150:
-            st.warn(f"全市場掃描太慢：間隔中位數 {sc['間隔中位數秒']} 秒，大單打入／盤中選股訊號會漏", "MIS 變慢或被限速；看 retry_kinds")
+        if sc.get("間隔中位數秒", 0) > 150 or sc.get("批次成功率%", 100) < 80:
+            st.warn(f"全市場掃描不完整：每輪間隔中位數 {sc.get('間隔中位數秒', '—')} 秒、批次成功率 {sc.get('批次成功率%', '—')}%，大單打入／盤中選股訊號會漏", "MIS 變慢或被限速；看 mis 的失敗原因與回應秒數")
         if stats["dc_fail"]:
             st.warn(f"Discord 有 {stats['dc_fail']} 則送失敗：{stats['last_dc_error']}", "確認 DISCORD_WEBHOOK_URL 是否有效（webhook 被刪除會回 404）")
         if stats["fail"]:

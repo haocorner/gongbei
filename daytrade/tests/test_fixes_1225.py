@@ -58,15 +58,15 @@ def test_scan_survives_bad_chunk_and_bad_row():
             if chunk == ["bad"]:
                 raise TimeoutError
             return b"", [None, msg(chunk[0], 101, 5)]     # None：格式壞掉的一筆
-    scan = {"rounds": 0, "failed_chunks": 0, "bad_rows": 0, "gaps": []}
+    scan = live.new_scan()
     live.scan_universe(mon, M(), [["A"], ["bad"], ["B"], ["bad"], ["C"]], clock.now, scan)
     assert set(mon.quotes) == {"A", "B", "C"}
     assert scan["failed_chunks"] == 2 and scan["bad_rows"] == 3
     live.scan_universe(mon, M(), [["bad"]] * 10, clock.now, scan)
-    assert scan["failed_chunks"] == 5                      # 連續失敗 3 批就先放棄這一輪
+    assert scan["failed_chunks"] == 12                     # 連續失敗就先放棄這一輪；沒問到的批次也算失敗（以前沒算，看起來比實際好）
 
 
-def test_mis_timeout_is_short():
+def test_mis_timeout_is_bounded():
     seen = []
 
     class Op:
@@ -77,7 +77,7 @@ def test_mis_timeout_is_short():
     m.ready, m.op = True, Op()
     with pytest.raises(TimeoutError):
         m.fetch(["tse_t00.tw"])
-    assert max(seen) <= 6
+    assert max(seen) == 10   # 15 秒太久、6 秒又把慢但會來的回應切掉（12/28 逾時 1557 次），取 10 秒
 
 
 def test_live_cfg_does_not_share_default_lists():
