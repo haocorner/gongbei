@@ -1,10 +1,8 @@
 {
  "tradeDate": "2026-12-29",
- "generatedAt": "2026-12-28T14:38:02+08:00",
+ "generatedAt": "2026-12-28T17:50:05+08:00",
  "reason": null,
- "warnings": [
-  "法人資料未取得，法人加分停用"
- ],
+ "warnings": [],
  "picks": [
   {
    "market": "TPEX",
@@ -15,20 +13,21 @@
    "stopPrice": 406.0,
    "targetPrice": 434.5,
    "riskReward": 1.28,
-   "volumeRatio": 3.41,
+   "volumeRatio": 3.53,
    "changePct": 10.0,
-   "turnoverYi": 9.82,
+   "turnoverYi": 9.84,
    "amp5": 4.14,
    "sector": "半導體",
    "tags": [
     "族群帶頭",
+    "投信買超",
     "營收成長",
     "昨日漲停"
    ],
-   "reason": "量3.4倍、成交9.8億、5日振幅4.1%、半導體同族群4檔發動、月營收年增36%、昨日漲停（隔天常跳空，開高不追）",
+   "reason": "量3.5倍、成交9.8億、5日振幅4.1%、半導體同族群5檔發動、投信買超、月營收年增36%、昨日漲停（隔天常跳空，開高不追）",
    "posMax": [
     386,
-    771
+    772
    ],
    "atr14": 23.36,
    "atrStop": 395.0,
@@ -39,20 +38,20 @@
    "fibDays": 21,
    "ma20Dev": 11.24,
    "tgtHiPct": 3.95,
-   "avgVol5": 972777,
+   "avgVol5": 988734,
    "prevClose": 418.0,
    "openMin": 418.0,
    "openMax": 430.5,
    "openHi": 418.0,
    "quality": 0,
    "qualityTier": "中",
-   "turnoverRate": 2.42,
+   "turnoverRate": 2.5,
    "candleQ": 98,
    "candleBody": 0.94,
    "closePos": 1.0,
    "rotVr": null,
    "rotBonus": 0,
-   "shadowRank": 2,
+   "shadowRank": 1,
    "rotShadowRank": 1,
    "rank": 1
   },
@@ -65,19 +64,20 @@
    "stopPrice": 403.0,
    "targetPrice": 434.5,
    "riskReward": 1.33,
-   "volumeRatio": 2.1,
+   "volumeRatio": 2.12,
    "changePct": 4.53,
-   "turnoverYi": 7.62,
+   "turnoverYi": 7.53,
    "amp5": 4.59,
    "sector": "電子通路",
    "tags": [
     "族群帶頭",
+    "外資買超",
     "營收成長"
    ],
-   "reason": "量2.1倍、成交7.6億、5日振幅4.6%、電子通路同族群2檔發動、月營收年增50%",
+   "reason": "量2.1倍、成交7.5億、5日振幅4.6%、電子通路同族群2檔發動、外資買超、月營收年增50%",
    "posMax": [
-    446,
-    892
+    444,
+    888
    ],
    "atr14": 23.29,
    "atrStop": 393.0,
@@ -88,20 +88,20 @@
    "fibDays": 21,
    "ma20Dev": -0.55,
    "tgtHiPct": -5.95,
-   "avgVol5": 1088495,
+   "avgVol5": 1091793,
    "prevClose": 415.0,
    "openMin": 415.0,
    "openMax": 427.0,
    "openHi": 416.0,
    "quality": 0,
    "qualityTier": "中",
-   "turnoverRate": 0.95,
+   "turnoverRate": 0.96,
    "candleQ": 91,
    "candleBody": 0.84,
    "closePos": 0.96,
    "rotVr": null,
    "rotBonus": 0,
-   "shadowRank": 1,
+   "shadowRank": 2,
    "rotShadowRank": 2,
    "rank": 2
   }
@@ -117,20 +117,21 @@
    "stopPrice": 121.0,
    "targetPrice": 113.0,
    "riskReward": 2.2,
-   "volumeRatio": 6.71,
+   "volumeRatio": 6.76,
    "changePct": 1.7,
-   "turnoverYi": 1.87,
+   "turnoverYi": 1.98,
    "amp5": 6.17,
    "sector": "生技醫療",
    "tags": [
     "假突破",
     "族群同弱",
+    "外資賣超",
     "爆量"
    ],
-   "reason": "假突破 20 日高後收回（+1.7%）、量6.7倍、成交1.9億、生技醫療同族群2檔轉弱",
+   "reason": "假突破 20 日高後收回（+1.7%）、量6.8倍、成交2.0億、生技醫療同族群3檔轉弱、外資賣超",
    "posMax": [
-    58,
-    117
+    61,
+    121
    ],
    "atr14": 7.91,
    "atrStop": 126.5,
@@ -141,44 +142,44 @@
    "fibDays": 21,
    "ma20Dev": 7.43,
    "tgtHiPct": -12.4,
-   "avgVol5": 491143,
+   "avgVol5": 493837,
    "rank": 1
   },
   {
    "side": "short",
    "market": "TPEX",
-   "symbol": "6884",
-   "name": "海柏特",
+   "symbol": "4510",
+   "name": "高鋒",
    "tradeDate": "2026-12-29",
-   "entryPrice": 37.95,
-   "stopPrice": 38.75,
-   "targetPrice": 36.1,
-   "riskReward": 2.31,
-   "volumeRatio": 7.44,
-   "changePct": -0.78,
-   "turnoverYi": 0.52,
-   "amp5": 3.82,
-   "sector": "資訊服務",
+   "entryPrice": 41.8,
+   "stopPrice": 42.65,
+   "targetPrice": 39.75,
+   "riskReward": 2.41,
+   "volumeRatio": 4.28,
+   "changePct": 2.68,
+   "turnoverYi": 7.1,
+   "amp5": 7.59,
+   "sector": "電機機械",
    "tags": [
-    "放量不漲",
+    "假突破",
     "族群同弱",
-    "爆量"
+    "外資賣超"
    ],
-   "reason": "前日大漲後放量不漲（-0.8%）、量7.4倍、成交0.5億、資訊服務同族群4檔轉弱",
+   "reason": "假突破 20 日高後收回（+2.7%）、量4.3倍、成交7.1億、電機機械同族群2檔轉弱、外資賣超",
    "posMax": [
-    17,
-    34
+    233,
+    467
    ],
-   "atr14": 1.57,
-   "atrStop": 39.55,
-   "atrShares": 6349,
-   "atrNotionalWan": 24.1,
-   "fibPos": 0.663,
+   "atr14": 3.09,
+   "atrStop": 44.9,
+   "atrShares": 3233,
+   "atrNotionalWan": 13.5,
+   "fibPos": 0.816,
    "fibZone": "高檔",
-   "fibDays": 20,
-   "ma20Dev": 19.27,
-   "tgtHiPct": -14.25,
-   "avgVol5": 448145,
+   "fibDays": 21,
+   "ma20Dev": 15.81,
+   "tgtHiPct": -11.27,
+   "avgVol5": 5534262,
    "rank": 2
   }
  ],
@@ -222,14 +223,6 @@
     "prevLimitUp": true
    },
    {
-    "symbol": "6416",
-    "name": "瑞祺電通",
-    "market": "TWSE",
-    "prevClose": 194.5,
-    "canShort": true,
-    "prevLimitUp": true
-   },
-   {
     "symbol": "6584",
     "name": "南俊國際",
     "market": "TPEX",
@@ -256,7 +249,7 @@
   ],
   "regime": {
    "label": "盤整",
-   "dist": -1.34,
+   "dist": -1.39,
    "slope": 1.43,
    "asof": "2026-12-28"
   }
