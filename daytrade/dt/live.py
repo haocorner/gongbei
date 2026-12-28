@@ -1074,7 +1074,7 @@ class Mis:
     API = ["https://mis.twse.com.tw/stock/api/getStockInfo.jsp"]
 
     RETRIES, RETRY_WAIT = 2, (1.5, 3.0)  # 暫時性錯誤（DNS 查不到、連線被斷、逾時、空白回應）隔 1.5／3 秒再試
-    GAP = 2.0   # 兩次請求至少隔幾秒：連續快打時第一次幾乎都失敗（12/28 約 1400 次抓取只有一成多第一次就成功）
+    GAP = 2.0   # 兩次請求至少隔幾秒：接連快打時第一次多半失敗（12/28 約 1400 次抓取，推估只有一成多第一次就成功）
 
     def __init__(self, sleep=time.sleep):
         self.op = KeepAlive()
