@@ -1161,6 +1161,39 @@ function ovSecFlow(box, O) {
   box.appendChild(c);
 }
 
+
+// 題材資金排行（影子）：30 題材成交值占比 vs 前 20 日平均，成分重疊、占比不可相加，只顯示不計分
+function ovThemeFlow(box, O) {
+  var F = O.themeFlow;
+  if (!F || !(F.rows || []).length) return;
+  var c = ovCard("🔥 題材資金排行（影子）", "成交值占比 vs 前 " + F.look + " 日平均｜" + md(F.date) + "・全市場 " + Number(F.total).toLocaleString() + " 億");
+  var mx = Math.max.apply(null, F.rows.map(function (x) { return Math.abs(x.d); }).concat([0.5]));
+  var row = function (x) {
+    var w = Math.round(Math.abs(x.d) / mx * 100);
+    return h("div", {class: "sfr"},
+      h("div", {class: "sfh"}, h("b", {}, x.s), h("span", {class: "small meta"}, " " + x.n + " 檔・" + x.val + " 億・占 " + f2(x.share) + "%" + (x.streak >= 2 ? "・連流入 " + x.streak + " 日" : "")),
+        h("span", {class: "sfd " + cls(x.d)}, (x.d > 0 ? "+" : "") + f2(x.d) + " 點")),
+      h("div", {class: "sfbar"}, h("i", {class: x.d >= 0 ? "in" : "out", style: "width:" + w + "%"})),
+      h("div", {class: "small sfm"}, "今日 ", h("span", {class: cls(x.chg1)}, fp(x.chg1)), "・5日 ", h("span", {class: cls(x.chg5)}, fp(x.chg5)),
+        "・" + x.up + "漲" + x.dn + "跌", (x.lu ? "・漲停" + x.lu + "檔" : ""), "・占比 " + (x.r != null ? f2(x.r) + " 倍" : "—")),
+      h("div", {class: "small meta"}, "主力：" + x.top.map(function (t) { return t[1] + (t[2] != null ? " " + fp(t[2]) : ""); }).join("、")));
+  };
+  c.appendChild(h("h4", {}, "資金流入"));
+  F.rows.filter(function (x) { return x.d > 0; }).slice(0, 6).forEach(function (x) { c.appendChild(row(x)); });
+  c.appendChild(h("h4", {}, "資金流出"));
+  F.rows.filter(function (x) { return x.d < 0; }).slice(-6).reverse().forEach(function (x) { c.appendChild(row(x)); });
+  var t = h("table", {class: "tbl picks"}, h("tr", {}, h("th", {}, "題材"), h("th", {}, "占比"), h("th", {}, "vs " + F.look + "日"), h("th", {}, "今日"), h("th", {}, "5日"), h("th", {}, "連流入"), h("th", {}, "漲停")));
+  F.rows.forEach(function (x) {
+    t.appendChild(h("tr", {}, h("td", {}, x.s), h("td", {}, f2(x.share) + "%"),
+      h("td", {class: cls(x.d)}, (x.d > 0 ? "+" : "") + f2(x.d)),
+      h("td", {class: cls(x.chg1)}, fp(x.chg1)), h("td", {class: cls(x.chg5)}, fp(x.chg5)),
+      h("td", {}, x.streak >= 2 ? x.streak + " 日" : "—"), h("td", {}, x.lu || "—")));
+  });
+  c.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "全部 " + F.rows.length + " 個題材")), h("div", {class: "wrap"}, t)));
+  c.appendChild(h("p", {class: "note"}, "影子版：30 個熱門題材成分股人工對照、成分會重疊，各題材占比以全市場成交值為分母、不可相加。占比上升但下跌＝量大殺出，要搭配漲跌看。只顯示觀察，不改選股計分。"));
+  box.appendChild(c);
+}
+
 function ovTdcc(box, O) {
   var c = ovCard("大戶這一週", O.tdcc ? "集保週資料，資料到 " + md(O.tdcc) : "");
   var a = STOCKS.filter(function (s) { return s.p.e.bigChg != null; });
@@ -1523,7 +1556,7 @@ function renderOverview() {
   if (on("m")) { ovMarket(box, O); ovRank(box, O); ovLimitUp(box, O); ovExr(box, O); }
   if (on("live")) ovLive(box);
   if (on("money")) { ovMoney(box, O); ovFutOI(box, O); }
-  if (on("sec")) { ovSecFlow(box, O); ovSectors(box, O); ovTdcc(box, O); ovPicks(box); }
+  if (on("sec")) { ovSecFlow(box, O); ovThemeFlow(box, O); ovSectors(box, O); ovTdcc(box, O); ovPicks(box); }
   box.appendChild(h("p", {class: "note"}, "為規則式整理，非投資建議。"));
   return box;
 }

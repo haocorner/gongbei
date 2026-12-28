@@ -11,7 +11,7 @@ import shutil
 from datetime import datetime
 
 from . import store
-from . import chips, disposal, orders, overnight, overview, paper, review, rotation, swing, swingtrack, timemachine
+from . import chips, disposal, orders, overnight, overview, paper, review, rotation, swing, swingtrack, themes, timemachine
 from .extra import load_extra
 from .debug import TZ, die
 from .marks import mkt_min
@@ -323,6 +323,10 @@ def build_overview(snaps, sectors, ext, dmap):
                            "val": round(g["w"] / 1e8, 1), "f1": round(g["f1"], 1), "f5": round(g["f5"], 1)}
                           for k, g in sec.items() if g["n"] >= 3), key=lambda x: -x["f5"])
     sec_flow = sector_flow(snaps, sectors, {x["s"]: x for x in sectors_out})
+    try:  # 題材資金排行影子（2026-12-28，只顯示不計分）
+        theme = themes.theme_flow(snaps)
+    except Exception:  # noqa: BLE001
+        theme = None
     try:
         chip = chips.build(snaps, sectors)
     except Exception:  # noqa: BLE001  籌碼追蹤失敗不影響其他
@@ -369,4 +373,4 @@ def build_overview(snaps, sectors, ext, dmap):
     return {"idx": idx, "insti": ins, "margin": raw.get("margin"), "fut": raw.get("fut"), "breadth": breadth, "sectors": sectors_out, "instRank": rank,
             "cnt": cnt, "rank": ranking, "exr": exr, "lu": limit_up_view(snaps), "mgHist": sorted((raw.get("mgHist") or {}).items()),
             "oi": sorted((raw.get("oi") or {}).items()), "pcr": sorted((raw.get("pcr") or {}).items()),
-            "secDays": len(inst_days), "secFlow": sec_flow, "chip": chip, "overnight": night, "tdcc": ext.get("asof", {}).get("tdcc"), "tdccPrev": ext.get("asof", {}).get("tdccPrev")}
+            "secDays": len(inst_days), "secFlow": sec_flow, "themeFlow": theme, "chip": chip, "overnight": night, "tdcc": ext.get("asof", {}).get("tdcc"), "tdccPrev": ext.get("asof", {}).get("tdccPrev")}
