@@ -83,6 +83,14 @@ class TestPreopen(unittest.TestCase):
         txt2 = live.preopen_report({}, {"picks": []}, trial={"up": 10, "down": 5, "flat": 2})
         self.assertIn("試撮漲跌家數（收錄清單）：上漲 10、下跌 5、平盤 2", txt2)
 
+    def test_preopen_lists_long_and_short(self):
+        # 2026-12-28：做多 0、做空 2 時只寫「今日候選：無」易誤讀 → 做多／做空兩行
+        txt = live.preopen_report({}, {"picks": [], "shorts": [
+            {"symbol": "7751", "name": "竑騰", "riskReward": 1.43},
+            {"symbol": "6751", "name": "智聯服務", "riskReward": 2.35}]})
+        self.assertIn("今日做多候選：無", txt)
+        self.assertIn("今日做空候選：7751 竑騰（風報比 1.43）、6751 智聯服務（風報比 2.35）", txt)
+
 
 class TestFilterEvents(unittest.TestCase):
     def test_new_events_default_on_and_offable(self):

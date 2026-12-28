@@ -352,6 +352,44 @@ class LastTradePrice(unittest.TestCase):
         q = live.parse_msg({"c": "AAA", "n": "A", "z": "-", "pz": "-", "v": "100", "y": "117", "b": "120_", "a": "121_"})
         self.assertEqual((q["z"], q["est"]), (120.5, True))
 
+    def test_trade_z_used_when_z_pz_missing(self):
+        # 2026-12-28 上櫃 7751：z/pz 多數輪次皆「-」，最近真實成交在 trade.z，
+        # 不讀它進場／出場全被 est 擋下。trade.z 有值且新鮮 → 非 est、可觸發。
+        m = {"c": "7751", "n": "竑騰", "z": "-", "pz": "-", "v": "50", "y": "708", "o": "690",
+             "h": "700", "l": "641", "b": "671_", "a": "720_", "t": "09:26:10",
+             "trade": {"t": "09:25:49", "v": 2, "z": "660.0000", "ft": 20}}
+        q = live.parse_msg(m)
+        self.assertEqual((q["z"], q["est"]), (660.0, False))
+        # 可觸發：做空進場 699、開盤 690 已越過 → gapskip 不追訊息要發得出來（不是被 est 擋）
+        T = {"7751": {"name": "竑騰", "side": "short", "entry": 699.0, "stop": 713.0, "target": 679.0, "ex": "otc"}}
+        mon = live.Monitor(T, LC)
+        ts = datetime(2026, 12, 28, 9, 26, 10, tzinfo=TZ).timestamp()
+        out = mon.feed(q, ts)
+        self.assertTrue(any("不追" in t for t in out), out)
+        self.assertIn(("gapskip", "7751"), mon.sent)
+
+    def test_no_trade_price_stays_est(self):
+        # 近失例：z/pz/trade.z 三者皆缺 → 中間價 est、不觸發
+        m = {"c": "AAA", "n": "A", "z": "-", "pz": "-", "v": "100", "y": "117",
+             "b": "120_", "a": "121_", "t": "09:26:10", "trade": {"t": "09:25:49", "z": "-"}}
+        q = live.parse_msg(m)
+        self.assertEqual((q["z"], q["est"]), (120.5, True))
+        m2 = dict(m); del m2["trade"]
+        self.assertTrue(live.parse_msg(m2)["est"])
+
+    def test_stale_trade_z_not_trigger_price(self):
+        # 新鮮度守門：成交比報價時間舊超過 TRADE_FRESH_SEC → 不當即時價，退回中間價 est
+        m = {"c": "7751", "n": "竑騰", "z": "-", "pz": "-", "v": "50", "y": "708",
+             "b": "671_", "a": "720_", "t": "09:39:00",
+             "trade": {"t": "09:25:49", "v": 2, "z": "660.0000", "ft": 20}}
+        q = live.parse_msg(m)
+        self.assertTrue(q["est"])
+        self.assertEqual(q["z"], (671 + 720) / 2)
+        # 邊界：剛好 TRADE_FRESH_SEC 秒仍可用（不擋）
+        m["t"] = "09:35:49"
+        q = live.parse_msg(m)
+        self.assertEqual((q["z"], q["est"]), (660.0, False))
+
 
 class LiveIndex(unittest.TestCase):
     def test_fut_ticks_and_index_block(self):

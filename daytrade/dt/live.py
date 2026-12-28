@@ -99,6 +99,18 @@ def num(x):
         return None
 
 
+TRADE_FRESH_SEC = 600   # trade.z 新鮮度守門：成交超過 10 分鐘前就不當即時價觸發（見 parse_msg）
+
+
+def _hms_sec(s):
+    """'HH:MM:SS' → 當日秒數；格式不對回 None。"""
+    try:
+        h, mi, sec = (int(x) for x in str(s).split(":"))
+        return h * 3600 + mi * 60 + sec
+    except (TypeError, ValueError):
+        return None
+
+
 def parse_msg(m):
     """MIS 單檔回應 → 統一欄位。z=成交價（尚未成交是 '-'），v=累計成交量（張）。"""
     bids = [num(x) for x in str(m.get("b", "")).split("_") if x]
@@ -108,6 +120,17 @@ def parse_msg(m):
     z, est = num(m.get("z")), False
     if z is None:   # 這一刻沒有新成交時 z 是「-」，pz 仍是最近一筆真實成交價
         z = num(m.get("pz"))
+    if z is None:
+        # 薄量上櫃股多數輪次 z/pz 都是「-」，最近一筆真實成交在 trade.z（2026-12-28 7751
+        # 開盤已越過進場、盤中穿目標卻無觸發，根源在此）。trade.z 是真成交、可觸發；
+        # 但成交太舊（報價時間 m.t 減 trade.t 超過 TRADE_FRESH_SEC）就不當即時價，
+        # 避免監控中斷／重啟後拿舊成交價誤判進場確認。正常輪詢間隔遠小於 10 分鐘
+        # （12/28 掃描最長間隔 279 秒），成交後第一輪成功輪詢就會觸發，不會重演漏觸發。
+        tr = m.get("trade") if isinstance(m.get("trade"), dict) else {}
+        tz_ = num(tr.get("z"))
+        qt, tt = _hms_sec(m.get("t")), _hms_sec(tr.get("t"))
+        if tz_ is not None and not (qt is not None and tt is not None and qt - tt > TRADE_FRESH_SEC):
+            z = tz_
     if z is None and bids and asks and bids[0] and asks[0]:
         z, est = (bids[0] + asks[0]) / 2, True  # 這一刻沒有成交價：用最佳買賣價中間價（只當參考，不觸發價格通知）
     return {"code": m.get("c"), "name": m.get("n", ""), "z": z, "est": est, "y": num(m.get("y")), "o": num(m.get("o")),
@@ -1850,11 +1873,14 @@ def preopen_report(mk, picks, trial=None):
     b = o.get("bias") or {}
     lines.append(f"綜合偏向：{b.get('label', '查不到')}（{b.get('score', '—')}）")
     pk = (picks or {}).get("picks") or []
+    sk = (picks or {}).get("shorts") or []
     def _cand(x):
         rr = x.get("riskReward")
         warn = " ⚠️風報比<1 不對不進" if isinstance(rr, (int, float)) and rr < 1 else ""
         return f"{x.get('symbol')} {x.get('name', '')}" + (f"（風報比 {rr:g}{warn}）" if isinstance(rr, (int, float)) else warn)
-    lines.append("今日候選" + ("（做多先只觀察）" if pk and (picks or {}).get("longObserve") else "") + "：" + ("、".join(_cand(x) for x in pk[:5]) if pk else "無"))
+    # 做多／做空分兩行（2026-12-28：只列做多寫「今日候選：無」，做空 2 檔沒列、易誤讀）
+    lines.append("今日做多候選" + ("（做多先只觀察）" if pk and (picks or {}).get("longObserve") else "") + "：" + ("、".join(_cand(x) for x in pk[:5]) if pk else "無"))
+    lines.append("今日做空候選：" + ("、".join(_cand(x) for x in sk[:5]) if sk else "無"))
     lines.append("資料來源：Yahoo Finance／證交所 MIS／公杯會盤後資料；資料整理，非投資建議。")
     return "\n".join(lines)
 
