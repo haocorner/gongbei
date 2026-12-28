@@ -1,6 +1,7 @@
 """影子研究（2026-12-24 使用者追加）：Day-type／ORB 回測／VWAP 回踩／盤中 RS；
 2026-12-26 使用者拍板追加斐波回踩（5 分 K BOS＋回踩 0.7–0.79 區）。
 2026-12-27 使用者拍板追加 ETF 被動買賣盤推估影子（見 etf_passive）。
+2026-12-28 使用者核准追加蒙地卡羅重播影子（見 mc_replay）。
 全部影子記錄統計，不改選股、不推播、不佔分倉；用既有 1 分 K 存檔（data/minutes）回推，
 取樣稀疏（約每分鐘一輪全市場掃描），結果只看方向、累積 20 個交易日再議。
 """
@@ -287,3 +288,98 @@ def build(minutes_dir="data/minutes", snaps=None, idx_changes=None):
     return {"dayTypes": day_types, "orb": _agg(orb), "vwapPullback": _agg(vwap),
             "fibPullback": _agg(fib), "etfPassive": etf_passive(snaps),
             "rsStrong": _agg(rs_s), "rsWeak": _agg(rs_w), "days": days}
+
+
+# ---------- 蒙地卡羅重播影子（2026-12-28 使用者核准，借 day-trader-skill timemachine 概念） ----------
+# 既有時光機（dt/timemachine.py）是進場前用波動率前向模擬單一候選先碰目標/停損機率；
+# 本影子補的是事後驗證：拿歷史候選實際結算結果 bootstrap 重抽樣重播，
+# 看期望值分布與「先碰目標 vs 先碰停損」實際率，並對照無漂移基準機率校準。
+# 只記錄統計，不改選股/計分/停損目標/推播/分倉；不接任何 broker/API 下單
+# （day-trader-skill 的 trader-broker 整支排除，只借 timemachine 重播概念）。
+# 口徑：訊號統計（歷史候選實際進場結算，含 review 成本），非紙上資金裝得下口徑。
+# 門檻：進場 n>=20 且先碰判定（目標/停損）>=20 才評估，未達明標證據不足。
+MC_MIN_N = 20
+_MC_ENTERED = ("target", "trail", "stop", "both", "close", "breakeven")
+_MC_TARGET_FIRST = ("target", "trail")   # trail＝曾達目標後移動停損出場
+_MC_STOP_FIRST = ("stop", "both")        # both＝同日都碰、保守先判停損（同 review 口徑）
+
+
+def _pctile(sorted_vals, q):
+    if not sorted_vals:
+        return None
+    i = min(len(sorted_vals) - 1, max(0, int(q * len(sorted_vals))))
+    return round(sorted_vals[i], 2)
+
+
+def mc_replay(reviews, n_paths=10000, seed=42):
+    """歷史候選蒙地卡羅重播影子。
+
+    reviews：{date: {"longs": [...], "shorts": [...]}}（review 結算列，
+    含 result/netPct/entry/stop/target）。缺口做空無停損/目標距離，不納入。
+    回傳先碰目標/停損/都沒碰實際率、bootstrap 期望值分布（每筆平均 netPct
+    與累計 R）、無漂移基準機率校準（判定筆：預測 1/(1+rr) vs 實際先碰目標率）。
+    """
+    import random
+    rows = []
+    for date in sorted(reviews or {}):
+        d = reviews[date] or {}
+        for kind in ("longs", "shorts"):
+            for t in d.get(kind) or []:
+                if t.get("result") not in _MC_ENTERED or t.get("netPct") is None:
+                    continue
+                en, sp, tp = t.get("entry"), t.get("stop"), t.get("target")
+                rr = (abs(tp - en) / abs(en - sp)
+                      if en and sp and tp and en != sp else None)
+                stop_pct = abs(en - sp) / en * 100 if en and sp else None
+                rows.append({"date": date, "kind": kind, "result": t["result"],
+                             "netPct": t["netPct"], "rr": rr,
+                             "r": round(t["netPct"] / stop_pct, 3) if stop_pct else None})
+    n = len(rows)
+    base = {"n": n, "days": len({r["date"] for r in rows}),
+            "from": rows[0]["date"] if rows else None,
+            "to": rows[-1]["date"] if rows else None,
+            "scope": "訊號統計（歷史候選實際進場結算含成本，非紙上資金口徑）",
+            "minN": MC_MIN_N, "paths": n_paths}
+    if not n:
+        return {**base, "targetFirst": 0, "stopFirst": 0, "neither": 0,
+                "decisive": 0, "avgPct": None, "ev": None, "cumR": None,
+                "calib": None, "ready": False}
+    tf = sum(r["result"] in _MC_TARGET_FIRST for r in rows)
+    sf = sum(r["result"] in _MC_STOP_FIRST for r in rows)
+    decisive_rows = [r for r in rows
+                     if r["result"] in _MC_TARGET_FIRST + _MC_STOP_FIRST and r["rr"]]
+    rng = random.Random(seed)
+    nets = [r["netPct"] for r in rows]
+    rs = [r["r"] for r in rows if r["r"] is not None]
+    evs, cums = [], []
+    for _ in range(n_paths):
+        evs.append(sum(rng.choice(nets) for _ in range(n)) / n)
+        if rs:
+            cums.append(sum(rng.choice(rs) for _ in range(len(rs))))
+    evs.sort(); cums.sort()
+    calib = None
+    if decisive_rows:
+        pred = sum(1 / (1 + r["rr"]) for r in decisive_rows) / len(decisive_rows) * 100
+        actual = sum(r["result"] in _MC_TARGET_FIRST
+                     for r in decisive_rows) / len(decisive_rows) * 100
+        boots = []
+        hits = [1 if r["result"] in _MC_TARGET_FIRST else 0 for r in decisive_rows]
+        for _ in range(n_paths):
+            boots.append(sum(rng.choice(hits) for _ in hits) / len(hits) * 100)
+        boots.sort()
+        calib = {"decisive": len(decisive_rows), "predPct": round(pred, 1),
+                 "actualPct": round(actual, 1), "gapPp": round(actual - pred, 1),
+                 "ciLo": _pctile(boots, 0.05), "ciHi": _pctile(boots, 0.95)}
+    return {**base, "targetFirst": tf, "stopFirst": sf, "neither": n - tf - sf,
+            "targetPct": round(tf / n * 100, 1), "stopPct": round(sf / n * 100, 1),
+            "neitherPct": round((n - tf - sf) / n * 100, 1),
+            "decisive": len(decisive_rows),
+            "avgPct": round(sum(nets) / n, 2),
+            "ev": {"median": _pctile(evs, 0.5), "p5": _pctile(evs, 0.05),
+                   "p95": _pctile(evs, 0.95),
+                   "pPos": round(sum(e > 0 for e in evs) / len(evs) * 100, 1)},
+            "cumR": ({"n": len(rs), "median": _pctile(cums, 0.5),
+                      "p5": _pctile(cums, 0.05), "p95": _pctile(cums, 0.95)}
+                     if rs else None),
+            "calib": calib,
+            "ready": bool(n >= MC_MIN_N and len(decisive_rows) >= MC_MIN_N)}

@@ -3352,6 +3352,19 @@ function shadowPage() {
     "累積 20 日且事件 n≥30 再議");
   add("研究", "盤中相對強弱 RS", eta(rd, 20),
     "RS強 " + rstat(rs.rsStrong) + "；RS弱 " + rstat(rs.rsWeak) + "（均值回歸方向）", "累積 20 日再議");
+  var mc = sh.mcReplay || {}, mcev = mc.ev || {}, mcc = mc.calib || {};
+  add("研究", "蒙地卡羅重播（歷史候選 bootstrap）", eta(mc.n || 0, 20),
+    mc.n ? mc.from + "～" + mc.to + "・" + mc.days + " 日・進場 " + mc.n + " 筆（訊號統計口徑，非紙上資金）" +
+      "；先碰目標 " + mc.targetPct + "%／先碰停損 " + mc.stopPct + "%／都沒碰 " + mc.neitherPct + "%" +
+      "；平均 " + fp(mc.avgPct) + "；重播 10,000 次期望值中位 " + fp(mcev.median) +
+      "（p5 " + fp(mcev.p5) + "～p95 " + fp(mcev.p95) + "，平均>0 機率 " + mcev.pPos + "%）" +
+      (mc.cumR ? "；累計 R 中位 " + mc.cumR.median + "（p5 " + mc.cumR.p5 + "～p95 " + mc.cumR.p95 + "）" : "") +
+      (mc.calib ? "；校準（判定 " + mcc.decisive + " 筆）：無漂移基準預測先碰目標 " + mcc.predPct +
+        "% vs 實際 " + mcc.actualPct + "%（差 " + (mcc.gapPp > 0 ? "+" : "") + mcc.gapPp +
+        "pp，實際 90% CI " + mcc.ciLo + "～" + mcc.ciHi + "%）" : "；校準樣本不足") +
+      "。借 day-trader timemachine 重播概念、不接 broker；只記錄對照（12/28 新增）"
+    : "樣本不足（0 筆），累積中",
+    "進場 n≥20 且先碰判定≥20 再議；不改選股/計分/推播/分倉");
   // 波段影子
   var pp = sp.plans || {}, pn = Math.max((pp.d20 || {}).n || 0, (pp.d60 || {}).n || 0, (pp.d120 || {}).n || 0);
   add("波段", "短中長三列可進計畫", sp.plans ? eta(pn, 30) : "待首批（12/28 盤後）",

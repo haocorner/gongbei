@@ -81,7 +81,7 @@ const subRight = await ev(`Math.max(...[...document.querySelectorAll(".subnav bu
 check("手機分頁列可捲動不溢出頁面", await ev(`document.documentElement.scrollWidth <= 391`), `right=${Math.round(subRight)}`);
 check("標籤不換行", await ev(`[...document.querySelectorAll(".badge,.pill")].every(e=>getComputedStyle(e).whiteSpace==="nowrap")`));
 await ev(`(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.innerText.includes("影子計劃")); if(b)b.click();})()`); await sleep(900);
-check("影子計劃頁有內容無溢出", await ev(`document.body.innerText.includes("封板品質") && document.body.innerText.includes("方向分") && document.documentElement.scrollWidth <= 391`), await ev(`document.documentElement.scrollWidth + "px"`));
+check("影子計劃頁有內容無溢出", await ev(`document.body.innerText.includes("封板品質") && document.body.innerText.includes("方向分") && document.body.innerText.includes("蒙地卡羅重播") && document.documentElement.scrollWidth <= 391`), await ev(`document.documentElement.scrollWidth + "px"`));
 await ev(`(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.innerText.trim()==="查詢"); if(b)b.click();})()`); await sleep(700);
 const typed = await ev(`(()=>{const e=document.querySelector("#q"); if(!e) return "none"; e.focus(); document.execCommand("insertText",false,"2330"); return e.value;})()`);
 await sleep(700);
