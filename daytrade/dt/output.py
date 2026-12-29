@@ -35,6 +35,7 @@ def write_outputs(trade_date, result, reason, warnings, out_dir="docs"):
     with open(os.path.join(out_dir, "picks.json"), "w", encoding="utf-8") as f:
         json.dump({"tradeDate": trade_date, "generatedAt": datetime.now(TZ).isoformat(timespec="seconds"), "reason": reason, "warnings": warnings, "picks": picks, "shorts": shorts,
                    "gap": (result or {}).get("gap") if not reason else None,
+                   "light": (result or {}).get("light") if not reason else None,
                    "longObserve": bool((result or {}).get("long_observe")),
                    "outlookFilter": (result or {}).get("outlook_filter")},
                   f, ensure_ascii=False, indent=1)

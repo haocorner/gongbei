@@ -30,6 +30,7 @@ perf.json 格式（schema "perf/1"）：
   touch：{n, entry, stop, target}（候選中碰到的檔數）；results：各結果檔數
   byRank、byTag、byMarket、whatIf：[{label, ...Stats}]（筆數 < 10 時網頁標「樣本小」）
   daily：[{date, n, trades, win, sum, net, cum}]（舊到新）；curve：[[date, 累積報酬 %]]
+  signalWatch：盤勢燈號紀錄、新舊策略並排（2026-12-30 起，見 signal_watch.py；只記錄）
   gapStop、gapMktOpen、maDevWatch：缺口做空停損試算、缺口做空依大盤開盤分組、月線乖離觀察（2026-12-28 起，見各函式說明；只記錄）
   picks：逐筆（新到舊），欄位見 _row()；pending：有候選但還沒有正式收盤檢討的日期
 """
@@ -38,7 +39,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 
-from . import review, store
+from . import review, signal_watch, store
 from .marks import cand_marks
 
 TZ = timezone(timedelta(hours=8))
@@ -266,6 +267,14 @@ def minute_check(rows):
             "flip": sum(1 for r in both if (r["netPct"] > 0) != (r["minute"]["netPct"] > 0))}
 
 
+def _watch(row, p, doc, mkt_open, rc, short=False):
+    """五方向觀察欄位（2026-12-30 起，見 signal_watch.py）：盤前存檔裡有標記才帶，不事後補算。"""
+    if doc.get("light") and p.get("stage"):
+        row.update(light=doc["light"]["label"], holdPct=signal_watch.hold_net(row, rc, short), mktOpen=mkt_open,
+                   **{k: p.get(k) for k in ("stage", "instType", "instNet5", "grade")})
+    return row
+
+
 def collect(cfg=None, days=None):
     """data/picks（盤前存檔）× data/reviews（正式檢討）→ 逐筆紀錄（舊到新）與還沒有正式檢討的日期。"""
     rc = review.review_cfg(cfg)
@@ -295,14 +304,15 @@ def collect(cfg=None, days=None):
         have.append(d)
         by_sym = {x["symbol"]: x for x in rv.get("longs") or []}
         bars = _minutes(d) or {}
+        mkt_open = mkt_open_gap(store.load(d)) if doc.get("light") else None
         for p in doc.get("picks") or []:
             r = by_sym.get(p["symbol"])
             if r:
-                rows.append(_row(d, p, r, bars.get(p["symbol"]), rc, hist_for(d, p["symbol"])))
+                rows.append(_watch(_row(d, p, r, bars.get(p["symbol"]), rc, hist_for(d, p["symbol"])), p, doc, mkt_open, rc))
         by_short = {x["symbol"]: x for x in rv.get("shorts") or []}
         for p in doc.get("shorts") or []:
             if p["symbol"] in by_short:
-                short_rows.append(_short_row(d, p, by_short[p["symbol"]], bars.get(p["symbol"]), rc))
+                short_rows.append(_watch(_short_row(d, p, by_short[p["symbol"]], bars.get(p["symbol"]), rc), p, doc, mkt_open, rc, True))
         if rv.get("gapMode") == "exhaust":
             for x in rv.get("gapShorts") or []:
                 gap_rows.append({"date": d, "code": x["symbol"], "name": x.get("name", ""), "result": x.get("result"),
@@ -383,6 +393,20 @@ def ma_dev_watch(rows):
     return {"from": WATCH_FROM, "days": len({r["date"] for r in rs}), "groups": out}
 
 
+def signal_compare(rows, short_rows):
+    """盤勢燈號紀錄與新舊策略並排（只記錄）。"""
+    from .paper import taiex_changes
+    lights = {}
+    for f in sorted(os.listdir(PICK_DIR)) if os.path.isdir(PICK_DIR) else []:
+        if f.endswith(".json") and f[:10] >= signal_watch.START:
+            doc = _load(os.path.join(PICK_DIR, f)) or {}
+            if doc.get("light"):
+                lights[f[:-5]] = doc["light"]
+    return {"from": signal_watch.START, "minTrades": signal_watch.MIN_TRADES,
+            "light": signal_watch.light_record(lights, taiex_changes()),
+            "long": signal_watch.compare(rows, stats), "short": signal_watch.compare(short_rows, stats, short=True)}
+
+
 def _groups(rows, keyf, order=None):
     g = {}
     for r in rows:
@@ -423,6 +447,7 @@ def build(cfg=None, out_dir="docs"):
            "gapStop": gap_stop_watch(gap_rows),
            "gapMktOpen": gap_mkt_watch(gap_rows),
            "maDevWatch": ma_dev_watch(rows),
+           "signalWatch": signal_compare(rows, short_rows),
            "short": {"all": stats(short_rows), "last5": stats([r for r in short_rows if r["date"] in last(5)])},
            "minuteCheck": {"long": minute_check(rows), "short": minute_check(short_rows)},
            "touch": {"n": len(tch), **{k: sum(1 for r in tch if r["touch"][k]) for k in ("entry", "stop", "target")}},

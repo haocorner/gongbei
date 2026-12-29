@@ -2669,7 +2669,7 @@ function renderPicks() {
     box.appendChild(foldBox("明細", "做多候選逐筆", S0 ? S0.trades + " 筆・勝率 " + (S0.winRate == null ? "—" : S0.winRate + "%") + "・平均 " + fp(S0.avg) : "勝率・盈虧比・逐筆明細", false,
       PERF ? perfBox() : h("p", {class: "note"}, "績效資料載入中…")));
     if (SIG) box.appendChild(sigBox());
-    if (PERF) { var wb = watchBox(); if (wb) box.appendChild(wb); }
+    if (PERF) { var sw = signalWatchBox(); if (sw) box.appendChild(sw); var wb = watchBox(); if (wb) box.appendChild(wb); }
     var cpt = corePerfTable();
     if (cpt) box.appendChild(foldBox("對照", "共用帳戶", hasAcc ? fp(PP.retPct) + "・" + PP.trades + " 筆・勝率 " + PP.winRate + "%" : "各類訊號一表・影子對照", !hasAcc,
       h("div", {}, hasAcc ? equityBox() : null, cpt)));
@@ -2731,6 +2731,7 @@ function renderPicks() {
   if (PICKS.reason) box.appendChild(h("p", {class: "note"}, PICKS.reason));
   (PICKS.warnings || []).forEach(function (w) {  // 大盤偏空那句上面已經講了，不重複
     if (!(OL && OL.bias && w.indexOf("大盤預估") === 0)) box.appendChild(h("p", {class: "warn"}, "⚠️ " + w)); });
+  var LB = lightBox(PICKS.light); if (LB) box.appendChild(LB);
   if (PICKS.longObserve && PICKS.picks.length) box.appendChild(h("p", {class: "note"}, "👁️ 做多候選先只觀察：回測還看不出優勢，盤中不發進場提醒，績效照常記錄。"));
   if (!PICKS.picks.length && !PICKS.shorts.length) box.appendChild(h("p", {class: "note"}, PICKS.reason ? "今天資料不足、暫不出候選。" : "今天沒有任何一檔通過全部條件。"));
 
@@ -2790,7 +2791,7 @@ function entryChecklist(x) {
         t.appendChild(h("tr", {style: lowRr ? "opacity:.55" : "", onclick: function () { openDetail(x.symbol, side); }},
           h("td", {}, x.rank), h("td", {class: "stk"}, h("b", {}, x.symbol), " " + x.name, dispBadge(s && s.m),
             (x.tags || []).indexOf("可能進處置") >= 0 && !(s && s.m && s.m.disp && s.m.disp.st) ? h("span", {class: "badge"}, "可能進處置") : null,
-            h("div", {class: "tag"}, x.sector || ""), h("div", {class: "tag"}, "優先 " + cs.score + "・" + cs.pass + "/" + cs.total + " 項" + (cs.pass < cs.total ? "（差 " + (cs.total - cs.pass) + " 項）" : " ✅全過") + (cs.stopPct > 3.5 ? " 🛑停損太遠 " + cs.stopPct.toFixed(1) + "%" : "")), lqSpan(x.symbol),
+            h("div", {class: "tag"}, x.sector || ""), gradeTag(x), h("div", {class: "tag"}, "優先 " + cs.score + "・" + cs.pass + "/" + cs.total + " 項" + (cs.pass < cs.total ? "（差 " + (cs.total - cs.pass) + " 項）" : " ✅全過") + (cs.stopPct > 3.5 ? " 🛑停損太遠 " + cs.stopPct.toFixed(1) + "%" : "")), lqSpan(x.symbol),
             h("details", {class: "more", onclick: function (ev) { ev.stopPropagation(); }}, h("summary", {}, "更多"),
               x.posMax ? h("div", {class: "tag"}, "單筆≤" + fi(x.posMax[1]) + "萬") : null,
               x.atr14 ? h("div", {class: "tag"}, "📏 ATR停損 " + f2(x.atrStop) + "・1%風險 " + fi(x.atrShares) + "股") : null,
@@ -2820,6 +2821,7 @@ function entryChecklist(x) {
         h("span", {}, (side === "short" ? "空進 " : "進場 "), h("b", {class: "en"}, f2(x.entryPrice))), h("span", {}, "停損 ", h("b", {class: side === "short" ? "up" : "down"}, f2(x.stopPrice))),
         h("span", {}, "目標 ", h("b", {class: side === "short" ? "down" : "up"}, f2(x.targetPrice))), h("span", {}, "風報比 ", h("b", {class: x.riskReward != null && x.riskReward < 1.2 ? "warn" : ""}, f2(x.riskReward) + (x.riskReward != null && x.riskReward < 1.2 ? " ⚠️<1.2 不對不進" : "")))),
       x.fibZone ? h("div", {class: "sub"}, "🧭 斐波" + x.fibZone + "（位置 " + f2(x.fibPos) + "）・MA20乖離 " + fp(x.ma20Dev) + (x.tgtHiPct != null ? "・目標距60日高 " + fp(x.tgtHiPct) : "") + "・量比 " + f2(x.volumeRatio) + "（標記觀察，不計分）") : null,
+      x.grade ? h("div", {class: "sub"}, gradeText(x) + (x.gradeWhy && x.gradeWhy.length ? "（" + x.gradeWhy.join("、") + "）" : "") + "・只記錄，不影響入選") : null,
       h("div", {class: "sub"}, x.reason),
       x.openMin != null ? h("div", {class: "sub"}, "開盤需在 " + f2(x.openMin) + "～" + f2(x.openHi != null ? x.openHi : x.openMax) + " 才做（昨收 " + f2(x.prevClose) + "；開低不做，開到進場價 " + f2(x.entryPrice) + " 以上算跳空不追）" + (x.openHi != null && x.openHi <= x.openMin ? "。昨天收最高，等於只剩平盤開出才做" : "")) : null,
       x.posMax ? h("div", {class: "sub"}, "單筆上限約 " + fi(x.posMax[0]) + "～" + fi(x.posMax[1]) + " 萬（近5日均成交值的 1%～2%）") : null,
@@ -3449,6 +3451,47 @@ function shadowPage() {
   });
   box.appendChild(h("p", {class: "note"}, "原則：影子滿樣本、週檢討判讀才升級；不因短期好看提前套用。非投資建議。"));
   return box;
+}
+// 盤勢燈號、候選分級、新舊策略並排（2026-12-29；只顯示與記錄，不影響選股與通知，規則見 daytrade/dt/signal_watch.py）
+var LIGHT_IC = {"做多": "🔴", "休息": "🟡", "做空": "🟢"};
+function lightBox(L) {
+  if (!L) return null;
+  return h("details", {class: "note"}, h("summary", {}, h("b", {}, LIGHT_IC[L.label] + " 盤前盤勢：" + (L.label === "休息" ? "休息（方向不明）" : "偏" + L.label.slice(1))), "・" + (L.score > 0 ? "+" : "") + L.score + " 分（只供參考）"),
+    L.parts.map(function (p) { return h("div", {class: "small"}, (p.s > 0 ? "＋1 " : p.s < 0 ? "−1 " : "　0 ") + p.k + "：" + (p.k.indexOf("成交值") === 0 ? f2(p.v) + " 倍" : p.k.indexOf("家數") > 0 ? p.v + "%" : fp(p.v))); }),
+    L.night != null ? h("div", {class: "small"}, "台指夜盤 " + fp(L.night) + "（參考，不計分）") : null,
+    h("div", {class: "small"}, "用 " + md(L.asof) + " 收盤資料。+2 分以上偏多、−2 分以下偏空。過去一年的測試還看不出照燈號做會比較好，所以不影響候選與通知。"));
+}
+function gradeText(x) { return "🏷️ " + x.grade + " 級・" + x.stage + (x.instType && x.instType !== "不明顯" ? "・" + x.instType + (x.instType === "疑似被動大單" ? "（推估）" : "") : ""); }
+function gradeTag(x) { return x.grade ? h("div", {class: "tag", style: "white-space:normal"}, gradeText(x)) : null; }
+function signalWatchBox() {
+  var W = PERF && PERF.signalWatch; if (!W) return null;
+  var box = h("div", {class: "rv"}), side = state.swSide || "short", mode = state.swMode || "hold", lt = state.swLight || "全部";
+  var chips = function (list, cur, set) { return h("div", {class: "chips"}, list.map(function (v) {
+    return h("button", {class: "chip btn" + (v[0] === cur ? " on" : ""), onclick: function () { set(v[0]); render(true); }}, v[1]); })); };
+  var L = W.light, seen = L.groups.reduce(function (a, g) { return a + g.days; }, 0);
+  box.appendChild(h("h4", {}, "盤勢燈號準不準"));
+  box.appendChild(seen ? h("div", {class: "wrap"}, h("table", {class: "tbl"}, h("tr", {}, h("th", {}, "燈號"), h("th", {}, "天數"), h("th", {}, "方向對"), h("th", {}, "大盤平均")),
+    L.groups.map(function (g) { return h("tr", {}, h("td", {}, LIGHT_IC[g.label] + " " + g.label), h("td", {}, g.days), h("td", {}, g.hit == null || !g.days ? "—" : g.hit + "/" + g.days), h("td", {class: cls(g.avg)}, fp(g.avg))); })))
+    : h("p", {class: "small"}, md(W.from) + " 起記錄，還沒有資料。"));
+  var C = W[side];
+  box.appendChild(h("h4", {}, "新舊策略並排"));
+  box.appendChild(chips([["short", "做空"], ["long", "做多"]], side, function (v) { state.swSide = v; }));
+  box.appendChild(chips([["hold", "抱到收盤"], ["plan", "照停損停利"]], mode, function (v) { state.swMode = v; }));
+  box.appendChild(chips([["全部", "全部盤勢"], ["做多", "偏多日"], ["休息", "休息日"], ["做空", "偏空日"]], lt, function (v) { state.swLight = v; }));
+  var line = function (g) {
+    var a = lt === "全部" ? g[mode] : (g.byLight.filter(function (b) { return b.label === lt; })[0] || {})[mode] || {};
+    return h("tr", {style: (a.trades || 0) < W.minTrades ? "opacity:.6" : ""}, h("td", {style: "text-align:left;white-space:normal"}, g.label), h("td", {}, a.trades || 0), h("td", {}, a.winRate == null ? "—" : a.winRate + "%"),
+      h("td", {class: cls(a.avg)}, fp(a.avg)), h("td", {}, a.pf == null ? "—" : f2(a.pf)), h("td", {}, a.trades ? fp(a.maxDD) : "—"));
+  };
+  var head = function (t) { return h("tr", {}, [t, "筆數", "勝率", "期望值", "獲利因子", "最大回撤"].map(function (x) { return h("th", {}, x); })); };
+  if (!C.n) box.appendChild(h("p", {class: "small"}, md(W.from) + " 起記錄，還沒有資料。"));
+  else {
+    box.appendChild(h("div", {class: "wrap"}, h("table", {class: "tbl"}, head("版本"), C.versions.map(line))));
+    if (lt === "全部") [["byGrade", "分級"], ["byStage", "階段"], ["byInst", "法人"]].forEach(function (k) {
+      if (C[k[0]].length) box.appendChild(h("div", {class: "wrap"}, h("table", {class: "tbl"}, head(k[1]), C[k[0]].map(line)))); });
+  }
+  box.appendChild(h("p", {class: "note"}, "同一批候選、同一套結算，都扣成本。每組滿 " + W.minTrades + " 筆才拿來比較，沒滿的用淡色。「抱到收盤」不受盤中先後推估影響，比選股好壞看這個；「照停損停利」用日線推估，數字偏樂觀。最大回撤是每筆報酬相加後的最大回落。"));
+  return foldBox("並排", "盤勢燈號與新舊策略", seen ? "已記錄 " + seen + " 天" : md(W.from) + " 起累積，不影響選股", false, box);
 }
 function watchBox() {
   // 只記錄、不影響選股的觀察項目（2026-12-28 起累積）

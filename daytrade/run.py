@@ -6,7 +6,7 @@ import os
 import sys
 from datetime import datetime, timedelta
 
-from dt import disposal, extra, live, notify_filter as nf, output, overview, screen, sources as S, store, web
+from dt import disposal, extra, live, notify_filter as nf, output, overview, screen, signal_watch, sources as S, store, web
 from dt.debug import Run, StepError, TZ, die
 
 
@@ -354,6 +354,12 @@ def cmd_screen(cfg, args):
                     run.funnel += [("—— 以下是做空 ——", "")] + [("【空】" + l, n) for l, n in result["shorts"]["funnel"]]
                     st.info("做空候選", [f"{p['symbol']}{p['name']}" for p in result["shorts"]["picks"]])
                 apply_outlook_cap(run, cfg, result, outlook_data, trade_date, args, warnings)
+                try:   # 盤勢燈號與候選分級：只加標記，失敗不影響選股（2026-12-29）
+                    lt = signal_watch.annotate(result, store.load_last(signal_watch.LOOK), dict(_read_json(os.path.join("data", "taiex_hist.json"), [])),
+                                               (outlook_data or {}).get("night_chg"))
+                    st.info("盤勢燈號", f"{lt['label']}（{lt['score']:+d}，資料日 {lt['asof']}）" if lt else "資料不足")
+                except Exception as ex:  # noqa: BLE001
+                    run.note(f"盤勢燈號／分級略過：{ex!r}"[:300])
                 st.info("候選", [f"{p['symbol']}{p['name']}" for p in result["picks"]])
                 if not result["picks"]:
                     st.warn("沒有任何一檔通過全部條件", "看除錯報告的篩選漏斗；用 `python run.py explain 代號` 查單檔")
