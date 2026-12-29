@@ -299,6 +299,18 @@ def test_ex_dividend_reference():
         assert not b.est[75] and b.c[74] == pytest.approx(95.5)
 
 
+def test_block_trade_is_not_a_volume_breakout():
+    s = breakout_series()
+    s[-1][4] = 5e6
+    snaps = make({"1111": s})
+    x = snaps[-1]["quotes"]["1111"]
+    x["volume"], x["value"] = 2e8, 2e8 * 108                   # 均價高於當天最高：含盤後鉅額
+    p = Panel(snaps)
+    assert p.bars["1111"].v[-1] == 5e6 and hit("breakout", p, "1111") is None
+    x["value"] = 2e8 * 103                                     # 均價在高低點內就是真的爆量
+    assert hit("breakout", Panel(snaps), "1111")
+
+
 # ---------- 成交與成本 ----------
 def px(stop=95.0, target=110.0, mx=103.0):
     return {"stop": stop, "target": target, "entryMax": mx}

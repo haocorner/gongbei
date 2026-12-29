@@ -13,6 +13,7 @@ FAKE_DAYS = 3        # 突破後幾天內跌回箱頂算假突破
 MAIN_DAYS = 5        # 發動至少幾天才可能轉主升
 STALL_DAYS = 20      # 發動後這麼多天沒有轉主升，退回潛伏
 QUIET_DAYS = 40      # 潛伏最多追這麼多天
+QUIET_FAIL = 0.88    # 潛伏跌破季線這個比例才算失敗。第一次跑用 0.93，但進入條件是季線 10% 內，會隔天就判失敗，2026-12-29 改成比進入條件寬
 END_DAYS = 20        # 衰退滿這麼多天結束追蹤
 HOT_DEV = 0.15       # 離月線超過這個比例算過熱
 MISS_DAYS = 30       # 連續沒成交超過這個天數就不追了
@@ -40,8 +41,8 @@ def decide(b, t, stage, days, box=None, px=None):
         if go:
             return "發動", go[1], go[0]
     if stage == "潛伏":
-        if c < m60 * 0.93:
-            return "衰退", "跌破季線 7%", None
+        if c < m60 * QUIET_FAIL:
+            return "衰退", "跌破季線 12%", None
         if days >= QUIET_DAYS and not is_quiet(b, t):
             return None, f"潛伏 {QUIET_DAYS} 天沒有發動", None
         return None

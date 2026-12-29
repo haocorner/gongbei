@@ -25,7 +25,7 @@ table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:ta
 th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-size:13px;color:var(--mute);font-weight:600}tr:last-child td{border-bottom:0}
 th:first-child,td:first-child{text-align:left;white-space:normal;min-width:6.5em}
-td.v{text-align:left;white-space:normal;min-width:7em}
+#bt th:nth-child(2),td.v{text-align:left;white-space:normal;min-width:7em}
 .up{color:var(--up)}.dn{color:var(--dn)}
 </style>
 </head>
@@ -106,11 +106,11 @@ function bt() {
   if (!B) return put("bt", el("p", {class: "mute"}, "回測結果讀不到。"));
   var rows = D.order.map(function (k) { return [B.names[k], B.strategies[k]]; }), K = B.strategies.lifecycle.kinds || {};
   Object.keys(K).forEach(function (k) { rows.push(["進入" + k, K[k]]); });
-  put("bt", [table(["策略", "判讀", "筆數", "每筆淨報酬", "勝率", "贏對照組"], rows.map(function (r) {
+  put("bt", [table(["策略", "判讀", "贏對照組", "每筆淨報酬", "勝率", "筆數"], rows.map(function (r) {
     var x = r[1], f = x.fixed && x.fixed.h10, ok = f && f.ok;
-    return el("tr", {}, [el("td", {}, r[0]), el("td", {class: "v"}, x.verdict), el("td", {}, String(x.n)),
-      el("td", {class: ok ? sg(f.net) : ""}, ok ? pct(f.net) : "—"), el("td", {}, ok ? f.win + "%" : "—"),
-      el("td", {class: ok ? sg(f.excess) : ""}, ok ? pct(f.excess) : "—")]);
+    return el("tr", {}, [el("td", {}, r[0]), el("td", {class: "v"}, x.verdict),
+      el("td", {class: ok ? sg(f.excess) : ""}, ok ? pct(f.excess) : "—"), el("td", {class: ok ? sg(f.net) : ""}, ok ? pct(f.net) : "—"),
+      el("td", {}, ok ? f.win + "%" : "—"), el("td", {}, String(x.n))]);
   })), el("p", {class: "mute"}, B.from + "～" + B.to + "，抱 10 天、扣成本 " + B.cost + "%。同期間對照組平均 " + pct(B.control.h10) + "。只有一年資料，同時比十幾組，有一組看起來好也可能是運氣。"),
     el("p", {}, el("a", {href: "strategies_backtest.md"}, "看完整回測表"))]);
 }
