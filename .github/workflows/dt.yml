@@ -24,6 +24,7 @@ on:
         default: false
 permissions:
   contents: write
+  actions: write   # 早上選股完成後直接觸發盤中監控（2026-12-29）
 concurrency:
   group: dt-repo
   cancel-in-progress: false
@@ -100,3 +101,21 @@ jobs:
             sleep 3
           done
           exit 1
+      - name: Start live monitor
+        # 2026-12-29：盤中監控的排程（07:55／08:05）常延遲 1 小時以上，12/29 到 09:30 才手動補啟動。
+        # 早上選股（06:05／週一 06:05／07:35 備援）完成就直接觸發；監控流程自己會等到 08:00。今天已經有一個在跑、排隊或跑完的就不重複觸發
+        if: always() && github.event_name == 'schedule' && (github.event.schedule == '5 22 * * 1-5' || github.event.schedule == '5 22 * * 0' || github.event.schedule == '35 23 * * 0-4')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(TZ=Asia/Taipei date +%H%M); dow=$(TZ=Asia/Taipei date +%u); today=$(TZ=Asia/Taipei date +%F)
+          if [ "$dow" -gt 5 ] || [ "$now" -ge 1300 ]; then echo "週末或已過 13:00（$now），不觸發"; exit 0; fi
+          if python -c "import json,sys;sys.exit(0 if sys.argv[1] in json.load(open('daytrade/config.json')).get('skip_dates',[]) else 1)" "$today"; then
+            echo "$today 休市，不觸發"; exit 0
+          fi
+          since=$(date -u -d "$today 00:00 +0800" +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/live.yml/runs?created=%3E%3D$since&per_page=20" \
+                --jq '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length' || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then echo "今天已有 $n 個盤中監控，不重複觸發"; exit 0; fi
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/live.yml/dispatches" -f ref=main \
+            && echo "已觸發盤中監控（會等到 08:00 才開始）" || echo "::warning::觸發盤中監控失敗，等 07:55／08:05 排程"

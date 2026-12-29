@@ -11,7 +11,18 @@ concurrency:
   group: dt-live
   cancel-in-progress: false
 jobs:
+  hold:
+    # 2026-12-29：早上選股完成會直接觸發本流程（排程 07:55／08:05 常延遲 1 小時以上，12/29 到 09:30 才手動補啟動）。
+    # 太早開始的話 live 工作上限 350 分鐘撐不到收盤，所以先在獨立的工作等到 08:00（每個工作各自計時）
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - name: Wait until 08:00
+        run: |
+          now=$(date +%s); t=$(date -d "$(TZ=Asia/Taipei date +%F) 08:00 +0800" +%s)
+          if [ "$now" -lt "$t" ]; then echo "等到 08:00（$(( (t - now) / 60 )) 分鐘）"; sleep $((t - now)); else echo "已過 08:00，直接開始"; fi
   live:
+    needs: hold
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
