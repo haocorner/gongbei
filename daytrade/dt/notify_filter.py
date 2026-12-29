@@ -92,11 +92,21 @@ def allow(filt, event, meta=None):
 
 
 def classify_text(text):
+    """依內容判斷是哪一種通知。2026-12-29 修：策略訊號要先認開頭符號，不然內文的「反彈」「今天不做」會被當成
+    反彈訊號／候選進場，關掉了還是推出去；漲跌幅也用 📉 開頭，不能跟「五檔賣壓」一起被關掉。"""
     t = text or ""
+    if "漲跌幅" in t:
+        return None
+    if t[:1] in ("🔊", "🟢", "📐", "⚡", "🧯", "🔻", "📉") or t.startswith("🎯") and "午盤" in t:
+        return "sig"
+    if t.startswith("⏸️"):   # 內文可能寫「接近漲停」
+        return "candidate_entry"
     if "到價" in t:
         return "price_alert"
     if "接近" in t and "進場" in t:
         return "candidate_near"
+    if "到達目標" in t:   # 內文有「其餘移動停利」
+        return "candidate_target"
     if "移動停利" in t:
         return "candidate_trailing"
     if "保本" in t:
@@ -105,14 +115,10 @@ def classify_text(text):
         return "rebound"
     if "觸及停損" in t:
         return "candidate_stop"
-    if "到達目標" in t:
-        return "candidate_target"
     if "進場" in t or "今天不做" in t:
         return "candidate_entry"
     if "大額成交" in t:
         return "big"
     if "🧱" in t:
         return "wall"
-    if t[:1] in ("🔊", "🟢", "📐", "⚡", "🧯", "🔻", "📉"):
-        return "sig"
     return None

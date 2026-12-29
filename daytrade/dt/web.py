@@ -239,32 +239,14 @@ def sector_flow(snaps, sectors, inst=None, look=20, min_n=3):
             if g and stock(c) and q.get("value"):
                 v[g] = v.get(g, 0.0) + q["value"]
         vals.append(v); tot.append(sum(v.values()) or 1.0)
-    last, ago = win[-1]["quotes"], lambda k: win[max(0, len(win) - 1 - k)]["quotes"]
-    out = []
+    last, out = win[-1]["quotes"], []
     for g in vals[-1]:
         members = [c for c, q in last.items() if sectors.get(c) == g and stock(c) and q.get("close") and q.get("value")]
         if len(members) < min_n:
             continue
         shares = [round(v.get(g, 0.0) / t * 100, 2) for v, t in zip(vals, tot)]
-        prev = shares[:-1]
-        base = sum(prev) / len(prev)
-        def wchg(k):
-            num = den = 0.0
-            for c in members:
-                p0 = (ago(k).get(c) or {}).get("close") if k > 1 else last[c].get("prev_close")
-                if p0:
-                    num += last[c]["value"] * (last[c]["close"] / p0 - 1) * 100; den += last[c]["value"]
-            return round(num / den, 2) if den else None
-        chg1 = [(last[c]["close"] / last[c]["prev_close"] - 1) * 100 for c in members if last[c].get("prev_close")]
-        top = sorted(members, key=lambda c: -last[c]["value"])[:3]
-        out.append({"s": g, "n": len(members), "val": round(vals[-1][g] / 1e8, 1), "share": shares[-1],
-                    "base": round(base, 2), "d": round(shares[-1] - base, 2), "r": round(shares[-1] / base, 2) if base else None,
-                    "share5": round(sum(shares[-5:]) / len(shares[-5:]), 2), "chg1": wchg(1), "chg5": wchg(5), "chg20": wchg(len(win) - 1),
-                    "up": sum(x > 0 for x in chg1), "dn": sum(x < 0 for x in chg1),
-                    "lu": sum(x >= 9.4 for x in chg1), "hist": shares,
-                    "top": [[c, last[c].get("name", c), round((last[c]["close"] / last[c]["prev_close"] - 1) * 100, 2) if last[c].get("prev_close") else None,
-                             round(last[c]["value"] / 1e8, 1)] for c in top],
-                    "f5": ((inst or {}).get(g) or {}).get("f5")})
+        out.append({**themes.flow_row(g, members, shares, win), "val": round(vals[-1][g] / 1e8, 1),
+                    "share5": round(sum(shares[-5:]) / len(shares[-5:]), 2), "f5": ((inst or {}).get(g) or {}).get("f5")})
     # 輪替分數（2026-12-24）：相對強弱以全市場成交值加權漲幅為基準
     mkt = (sum(x["val"] * (x["chg1"] or 0) for x in out) / sum(x["val"] for x in out)) if out else 0.0
     for x in out:

@@ -91,8 +91,8 @@ def market_state(snaps, i):
     return (rg or {}).get("label"), round((r - 1) * 100, 2)
 
 
-def scan(snaps, i, umin=1e8, sectors=None, ext=None, seal_map=None, branch_map=None):
-    """第 i 天收盤後的名單。sectors/ext/seal_map/branch_map 供封板品質影子（缺資料給中性分）。"""
+def scan(snaps, i, umin=1e8, sectors=None, ext=None):
+    """第 i 天收盤後的名單。sectors/ext 供封板品質影子（缺資料給中性分）。"""
     label, m3 = market_state(snaps, i)
     short_ok = label == "空頭趨勢" and m3 < 0
     rows = []
@@ -109,7 +109,7 @@ def scan(snaps, i, umin=1e8, sectors=None, ext=None, seal_map=None, branch_map=N
                "pos": round(f["pos"], 2), "gap": round(f["gap"], 2), "candle": candle_text(f),
                "sector": (sectors or {}).get(c), "mkt": q.get("market"),
                "turnoverRate": turnover_rate(q.get("volume"), ((ext or {}).get(c) or {}).get("sh"))}
-        _enrich_row(row, seal_map, branch_map)
+        _enrich_row(row)
         rows.append(row)
     rows.sort(key=lambda r: (list(KINDS).index(r["k"]), -r["val"]))
     for k in KINDS:   # 封板品質影子排序（只記錄，不改名單/進場）
@@ -118,21 +118,14 @@ def scan(snaps, i, umin=1e8, sectors=None, ext=None, seal_map=None, branch_map=N
     return {"date": snaps[i]["date"], "regime": label, "m3": m3, "shortOk": short_ok, "rows": rows}
 
 
-def _enrich_row(row, seal_map=None, branch_map=None, rot_vr=None):
-    """封板品質影子欄位：sealTime/openCnt（盤中取樣）、branch（分點集中度）、sealQ/sealTier。"""
+def _enrich_row(row, seal_map=None, rot_vr=None):
+    """封板品質影子欄位：sealTime/openCnt（盤中取樣）、sealQ/sealTier。"""
     sm = (seal_map or {}).get(row["c"]) or {}
     if sm.get("sealTime"):
         row["sealTime"], row["openCnt"] = sm["sealTime"], sm.get("openCnt")
-    br = (branch_map or {}).get(row["c"]) if branch_map is not None else None
-    if br:
-        row["branch"] = br
-    elif branch_map is not None:
-        row["branch"] = None
-        row["branchNote"] = "分點查不到（官方需驗證碼）"
     row["sealQ"] = seal.seal_quality(vr5=row.get("vr5"), body=row.get("body"),
                                      seal_time=row.get("sealTime"), open_cnt=row.get("openCnt"),
-                                     turnover_rate=row.get("turnoverRate"), rot_vr=rot_vr or row.get("rotVr"),
-                                     branch_top1=(row.get("branch") or {}).get("top1"))
+                                     turnover_rate=row.get("turnoverRate"), rot_vr=rot_vr or row.get("rotVr"))
     row["sealTier"] = seal.seal_tier(row["sealQ"])
     if row.get("vr5") is not None and row["vr5"] >= 2:
         row["sealWarn"] = "量比≥2 爆量警示（影子）"
@@ -162,8 +155,8 @@ def load_seal_map(day, prev_close=None):
     return out
 
 
-def enrich_shadow(doc, snaps=None, sectors=None, ext=None, fetch=True):
-    """對已產出名單補封板品質/分點影子欄位（只補 metadata，不改名單內容/凍結狀態）。"""
+def enrich_shadow(doc, snaps=None, sectors=None, ext=None):
+    """對已產出名單補封板品質影子欄位（只補 metadata，不改名單內容/凍結狀態）。"""
     if not doc or not doc.get("rows"):
         return doc
     day = doc["date"]
@@ -186,12 +179,7 @@ def enrich_shadow(doc, snaps=None, sectors=None, ext=None, fetch=True):
         if ext and r.get("turnoverRate") is None:
             r["turnoverRate"] = turnover_rate(None, None)  # 無量資料不硬算
         r["rotVr"] = (rot.get(r.get("sector")) or {}).get("vr")
-        branch_map = None
-        _now = __import__("datetime").datetime.now(__import__("datetime").timezone(__import__("datetime").timedelta(hours=8)))
-        _branch_ready = day < _now.strftime("%Y-%m-%d") or _now.hour >= 16  # 分點盤後16:00公布，之前不查免拖慢
-        if fetch and _branch_ready and r["k"] in ("lu", "ld"):
-            branch_map = {r["c"]: seal.fetch_branch(r["c"], r.get("mkt"))}
-        _enrich_row(r, seal_map, branch_map, rot_vr=r.get("rotVr"))
+        _enrich_row(r, seal_map, rot_vr=r.get("rotVr"))
     for k in KINDS:
         for n, r in enumerate(sorted([x for x in doc["rows"] if x["k"] == k], key=lambda x: -x["sealQ"]), 1):
             r["sealRank"] = n
@@ -250,10 +238,12 @@ def record(snaps, umin=1e8, sectors=None, ext=None):
                 doc = json.load(f)
         except (OSError, ValueError):
             continue
-        if doc.get("settled"):
+        nxt = snaps[idx[d] + 1]
+        # 結算過的不再動；但 13:40 暫定快照可能缺幾檔，正式資料來了要補上（2026-12-29：6902 因此一直沒有結果）
+        if doc.get("settled") and all("ro" in r or r["c"] not in nxt["quotes"] for r in doc["rows"]):
             continue
         with open(path, "w", encoding="utf-8") as f:
-            json.dump(settle(doc, snaps[idx[d] + 1]), f, ensure_ascii=False)
+            json.dump(settle(doc, nxt), f, ensure_ascii=False)
     today = enrich_shadow(scan(snaps, len(snaps) - 1, umin, sectors, ext), snaps, sectors, ext)
     path = os.path.join(DIR, today["date"] + ".json")
     old = None
@@ -306,7 +296,7 @@ def build(snaps, umin=1e8, write=True, sectors=None, ext=None):
     """網站：今天名單＋昨天名單結果＋回測。"""
     if len(snaps) < 25:
         return None
-    today = record(snaps, umin, sectors, ext) if write else enrich_shadow(scan(snaps, len(snaps) - 1, umin, sectors, ext), snaps, sectors, ext, fetch=False)
+    today = record(snaps, umin, sectors, ext) if write else enrich_shadow(scan(snaps, len(snaps) - 1, umin, sectors, ext), snaps, sectors, ext)
     if write and today.get("rows") and any(r.get("sealQ") is None for r in today["rows"]):
         enrich_shadow(today, snaps, sectors, ext)   # 凍結名單只補影子 metadata，不改名單
         try:
@@ -336,8 +326,7 @@ def notify_text(doc, top=5):
         how = ("現股買進" if sg > 0 else "融券賣出") + "→" + EXIT_TEXT[EXIT[k]]
         lines.append(f"{'🟥' if sg > 0 else '🟩'} {name}（{how}）")
         lines += [f"  {r['c']} {r['n']} {r['close']:g}（{r['chg']:+.1f}%）{r['val']:g} 億"
-                       + (f" 封板品質{r['sealQ']}（影子#{r.get('sealRank', '-')}）" if r.get("sealQ") is not None else "")
-                       + (" ⚠️分點集中賣壓" if (r.get("branch") or {}).get("warn") else "") for r in rs[:top]]
+                       + (f" 封板品質{r['sealQ']}（影子#{r.get('sealRank', '-')}）" if r.get("sealQ") is not None else "") for r in rs[:top]]
         if len(rs) > top:
             lines.append(f"  …另 {len(rs) - top} 檔見網站")
     lines.append("下單：14:00～14:30 盤後定價交易（以今日收盤價成交，不保證買到）；每檔小部位、分散。美股開盤後會再推夜盤避險提示。只是觀察名單，不是買賣建議。")

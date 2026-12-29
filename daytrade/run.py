@@ -136,8 +136,7 @@ def cmd_afternoon(cfg, args):
     prev = store.latest_before(td) or existing
     if not prev:
         return finish(run, "⚠️ 盤後更新失敗：沒有前一快照可取股票清單")
-    from dt.live import Mis
-    mis = Mis()
+    mis = live.Mis()
     exch = []
     for code, r in prev["quotes"].items():
         exch.append(("tse_" if str(r.get("market", "")).lower() == "twse" else "otc_") + code + ".tw")
@@ -159,7 +158,7 @@ def cmd_afternoon(cfg, args):
             code = str(m.get("c", "")).strip()
             if need_d and str(m.get("d", "")) != need_d:
                 continue
-            z, y = S.num(m.get("z")), S.num(m.get("y"))
+            z, y = live.last_trade(m), S.num(m.get("y"))
             o, h, l = S.num(m.get("o")), S.num(m.get("h")), S.num(m.get("l"))
             v = S.num(m.get("v"))
             if not code or None in (z, o, h, l, v) or z <= 0 or v <= 0:

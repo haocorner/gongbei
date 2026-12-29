@@ -152,76 +152,38 @@ def ma_exit_perf(hist, snaps):
             "maExit": _agg_exit(ma_rows), "trail": _agg_exit(tr_rows)}
 
 
+def _stat(rets):
+    return {"n": len(rets), "avg": round(sum(rets) / len(rets), 2) if rets else None,
+            "win": round(sum(r > 0 for r in rets) / len(rets) * 100) if rets else None}
+
+
 def perf(hist, snaps):
-    """snaps 為舊→新快照；算 AI 前5 入選後 5/10/20 個交易日的平均報酬（%）。"""
-    dates = [s["date"] for s in snaps]
-    pos = {d: i for i, d in enumerate(dates)}
-    out = {}
-    for n in (5, 10, 20):
-        rets = []
-        for d, rec in hist.items():
+    """snaps 為舊→新快照；算 AI 前5（未扣成本）、計畫、EMA、法人方向分（扣來回成本）入選後 N 個交易日的平均報酬（%）。"""
+    pos = {s["date"]: i for i, s in enumerate(snaps)}
+
+    def fwd(events, n, cost=COST):
+        """events：[(日期, 代號, 進場價, 分組)] → {分組: [報酬]}；還沒滿 N 日的不算。"""
+        out = {}
+        for d, code, entry, kind in events:
             i = pos.get(d)
-            if i is None or i + n >= len(snaps):
+            if i is None or i + n >= len(snaps) or not entry:
                 continue
-            fut = snaps[i + n]["quotes"]
-            for code, c0 in (rec.get("close") or {}).items():
-                q = fut.get(code)
-                if q and c0:
-                    rets.append((q["close"] / c0 - 1) * 100)
-        out[f"d{n}"] = {"n": len(rets), "avg": round(sum(rets) / len(rets), 2) if rets else None,
-                        "win": round(sum(r > 0 for r in rets) / len(rets) * 100) if rets else None}
-    out["days"] = len(hist)
-    pp = {}
-    for n in (20, 60, 120):
-        rets = []
-        for d, rec in hist.items():
-            i = pos.get(d)
-            if i is None or i + n >= len(snaps):
-                continue
-            fut = snaps[i + n]["quotes"]
-            for pr in rec.get("plans") or []:
-                q = fut.get(pr["code"])
-                if q and pr.get("entry"):
-                    rets.append((q["close"] / pr["entry"] - 1) * 100 - 0.571)  # 含來回成本
-        pp[f"d{n}"] = {"n": len(rets), "avg": round(sum(rets) / len(rets), 2) if rets else None,
-                       "win": round(sum(r > 0 for r in rets) / len(rets) * 100) if rets else None}
-    out["plans"] = pp
-    ee = {}
-    for n in (5, 10, 20):
-        rets = []
-        for d, rec in hist.items():
-            i = pos.get(d)
-            if i is None or i + n >= len(snaps):
-                continue
-            fut = snaps[i + n]["quotes"]
-            for pr in rec.get("ema") or []:
-                q = fut.get(pr["code"])
-                if q and pr.get("entry"):
-                    rets.append((q["close"] / pr["entry"] - 1) * 100 - 0.571)
-        ee[f"d{n}"] = {"n": len(rets), "avg": round(sum(rets) / len(rets), 2) if rets else None,
-                       "win": round(sum(r > 0 for r in rets) / len(rets) * 100) if rets else None}
-    out["ema"] = ee
-    # 方向分事件去重追蹤 20/60 日（含成本）：同檔同分類在連續記錄日重複出現只算第一次，避免 n 灌水
+            q = snaps[i + n]["quotes"].get(code)
+            if q:
+                out.setdefault(kind, []).append((q["close"] / entry - 1) * 100 - cost)
+        return out
+
+    def recs(key):
+        return [(d, r["code"], r.get("entry"), None) for d, rec in hist.items() for r in rec.get(key) or []]
+    ai = [(d, c, px, None) for d, rec in hist.items() for c, px in (rec.get("close") or {}).items()]
+    # 方向分以事件去重：同檔同分類在連續記錄日重複出現只算第一次，避免 n 灌水
     events, prev = [], set()
     for d in sorted(hist):
-        cur = {(r["code"], r.get("kind")) for r in hist[d].get("dir") or []}
-        for r in hist[d].get("dir") or []:
-            if (r["code"], r.get("kind")) not in prev:
-                events.append((d, r))
-        prev = cur
-    dd = {}
-    for n in (20, 60):
-        by_kind = {}
-        for d, r in events:
-            i = pos.get(d)
-            if i is None or i + n >= len(snaps) or not r.get("entry"):
-                continue
-            q = snaps[i + n]["quotes"].get(r["code"])
-            if q:
-                by_kind.setdefault(r.get("kind") or "中性", []).append((q["close"] / r["entry"] - 1) * 100 - 0.571)
-        dd[f"d{n}"] = {k: {"n": len(v), "avg": round(sum(v) / len(v), 2),
-                           "win": round(sum(x > 0 for x in v) / len(v) * 100)} for k, v in by_kind.items()}
-    out["dir"] = dd
-    out["dirEvents"] = len(events)
-    out["maExit"] = ma_exit_perf(hist, snaps)
-    return out
+        rows = hist[d].get("dir") or []
+        events += [(d, r["code"], r.get("entry"), r.get("kind") or "中性") for r in rows if (r["code"], r.get("kind")) not in prev]
+        prev = {(r["code"], r.get("kind")) for r in rows}
+    return {**{f"d{n}": _stat(fwd(ai, n, 0).get(None, [])) for n in (5, 10, 20)}, "days": len(hist),
+            "plans": {f"d{n}": _stat(fwd(recs("plans"), n).get(None, [])) for n in (20, 60, 120)},
+            "ema": {f"d{n}": _stat(fwd(recs("ema"), n).get(None, [])) for n in (5, 10, 20)},
+            "dir": {f"d{n}": {k: _stat(v) for k, v in fwd(events, n).items()} for n in (20, 60)},
+            "dirEvents": len(events), "maExit": ma_exit_perf(hist, snaps)}
