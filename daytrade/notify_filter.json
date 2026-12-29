@@ -18,6 +18,9 @@
   "candidate_near": true,
   "candidate_trailing": true,
   "rebound": true,
+  "rb_support": true,
+  "rb_break": true,
+  "rb_resist": true,
   "report": true,
   "system": true,
   "exit": true

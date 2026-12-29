@@ -111,13 +111,19 @@ def build_web(run, cfg, out_dir="docs"):
         except Exception as ex:  # noqa: BLE001
             st.warn(f"波段推薦計算失敗：{ex!r}"[:300])
             sw = None
+        try:  # 跌深好股（2026-12-29）：只顯示與記錄；失敗用 info，不多發「更新有問題」通知
+            from . import rebound
+            rb = rebound.daily(st, snaps, cfg, ext["stocks"], sectors, excl, disp)
+        except Exception as ex:  # noqa: BLE001
+            st.info("跌深好股", f"略過：{ex!r}"[:300])
+            rb = None
         try:  # 盤後檢討：候選對照當日開高低收（失敗不影響其他頁）。要在模擬帳戶之前，不然帳戶少算今天
             rv = review.build(cfg, out_dir)
             st.info("盤後檢討", [d["date"] for d in rv["days"][:5]])
         except Exception as ex:  # noqa: BLE001
             st.warn(f"盤後檢討產生失敗：{ex!r}"[:300])
         c = cfg["criteria"]
-        doc = {"ov": ov, "swing": sw, "picksTm": picks_tm, "paper": paper.build(), "outlook": _load(os.path.join("data", "outlook.json"), None),
+        doc = {"ov": ov, "swing": sw, "rebound": rb, "picksTm": picks_tm, "paper": paper.build(), "outlook": _load(os.path.join("data", "outlook.json"), None),
                "updated": datetime.now(TZ).strftime("%Y-%m-%d %H:%M"), "dataDate": latest["date"], "dates": ds,
                "universe_min_turnover": umin, "universe_min_turnover_tpex": mkt_min(umin, "TPEX"),
                "criteria": {k: c.get(k) for k in ("avg_days", "vol_ratio_min", "turnover_min", "turnover_min_tpex", "amp5_min", "limit_down_pct", "max_picks")},

@@ -102,6 +102,14 @@ K 線類由快照在瀏覽器計算；其餘由 `screen` 每天早上抓進 `dat
 - 回測：`python -m dt.strategies.backtest`（歷史補好後加 `--snap-dir 資料夾`），輸出 `docs/strategies_backtest.md`。規則、門檻、判準寫在 `rules.py`、`base.py`、`backtest.py` 開頭；門檻在跑回測前定好，要改由使用者拍板並附日期。
 - 快照沒有存除權息參考價（上市當天漲跌寫 0、上櫃空白），回測用開盤價推估；之後盤後 13:40 暫定更新時會把真的參考價記到 `ref_prices.json`。
 
+## 跌深好股（2026-12-29 新增）
+
+候選頁「📉 跌深好股」分頁（`dt/rebound.py`，資料在 `docs/data/market.json` 的 `rebound`）：業績好、股價跌過頭的股票，分「剛轉強／轉強確認／止跌觀察」，搭配斐波列出參考進場、停損、不追價、出場。買賣現股用，跟當沖候選、模擬帳戶無關。
+- 好股沿用波段推薦的基本面條件（`swing.candidates`），缺資料的另外列出、不猜。跌過頭看「曾經」（近 20 日低點、近 15 日 RSI），轉強後不會從名單掉出去。門檻與算法寫在 `dt/rebound.py` 開頭；沒有用回測挑，要改由使用者拍板並附日期。
+- 訂單沒有官方個股數字，用季報合約負債代替（FinMind，一檔一季問一次，存 `data/contract_liab.json`），只顯示不篩選，沒有就標資料不足。
+- 推播：盤中到支撐／跌破支撐／突破壓力，用監控本來就抓到的報價（不另外連線），送 📈反彈訊號，每檔每個價位一天一次；通知篩選有三個開關（`rb_support`／`rb_break`／`rb_resist`）。只推已轉強或近 10 天轉強過的。
+- 每天名單存 `data/rebound/日期.json`，頁面下方有上線後的實際結果。
+
 ## 總覽
 
 網站下方「總覽」分頁（`#ov`），每次 screen / extra 會更新 `data/overview.json`（`dt/overview.py`）：

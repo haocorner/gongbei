@@ -18,6 +18,7 @@ EVENTS = {
     "flow": "大單打入", "streak": "大單連買連賣",
     "price_alert": "到價提醒", "overnight": "隔日沖名單/進場",
     "big": "大額成交", "wall": "掛單牆", "sig": "策略訊號(sig)",
+    "rb_support": "跌深好股到支撐", "rb_break": "跌深好股跌破支撐", "rb_resist": "跌深好股突破壓力",
     "report": "盤前盤後報告", "system": "監控啟動/結束/異常", "exit": "出場提醒",
 }
 DEFAULT = {
