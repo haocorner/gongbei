@@ -8,7 +8,11 @@
   1. refs：盤後暫定快照（MIS）帶到的真參考價（每日更新時順手記下，見 engine.record_refs）
   2. 其他日子的 prev_close 與前一日收盤不同、且不是上面兩種假值 → 直接用
   3. 都沒有 → 推估：開盤價 ÷ (1 + 當天全市場開盤跳空中位數)，不高於前收；bars.est 會標記，回測另列排除後的結果
+
+鉅額交易：來源的成交量含盤後鉅額，均價會落在當天高低點外（例：2535 在 2026-12-21，量是平常 198 倍）。
+這種日子的量與金額改用前 20 個成交日的中位數，不然會被當成爆量突破。
 """
+from collections import deque
 from statistics import median
 
 from .. import regime
@@ -69,6 +73,7 @@ class Panel:
                 if c in ins and q.get("market") in n:
                     n[q["market"]] += 1
             inst_ok.append({m: x >= MIN_INST for m, x in n.items()})
+        past = {}                     # 代號 → 最近 20 個成交日的 [(量, 金額)]
         prev = {}                     # 代號 → (上次有成交的日序, 原始收盤)
         for i, s in enumerate(self.snaps):
             day, ins, gaps, todo = s["date"], s.get("inst") or {}, [], []
@@ -82,6 +87,10 @@ class Panel:
                 o = q.get("open") or q["close"]
                 b.o[i], b.h[i], b.l[i], b.c[i] = o, q["high"], q["low"], q["close"]
                 b.v[i], b.val[i], b.name = q["volume"], q.get("value") or 0, q.get("name") or b.name
+                h, avg = past.setdefault(code, deque(maxlen=20)), b.val[i] / b.v[i]
+                if len(h) == 20 and not q["low"] * 0.999 <= avg <= q["high"] * 1.001:
+                    b.v[i], b.val[i] = min(b.v[i], median(x for x, _ in h)), min(b.val[i], median(y for _, y in h))
+                h.append((b.v[i], b.val[i]))
                 if inst_ok[i].get(q.get("market")):
                     r = ins.get(code) or {}
                     b.f[i], b.t[i] = r.get("foreign") or 0, r.get("trust") or 0
