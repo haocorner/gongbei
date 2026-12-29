@@ -1,6 +1,6 @@
 {
- "tradeDate": "2026-12-30",
- "generatedAt": "2026-12-29T13:45:37+08:00",
+ "tradeDate": "2026-12-29",
+ "generatedAt": "2026-12-29T15:49:23+08:00",
  "reason": null,
  "warnings": [
   "法人資料未取得，法人加分停用"
@@ -10,7 +10,7 @@
    "market": "TPEX",
    "symbol": "3707",
    "name": "漢磊",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 46.55,
    "stopPrice": 44.95,
    "targetPrice": 48.65,
@@ -59,7 +59,7 @@
    "market": "TPEX",
    "symbol": "5536",
    "name": "聖暉*",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 796.0,
    "stopPrice": 770.0,
    "targetPrice": 830.0,
@@ -108,7 +108,7 @@
    "market": "TWSE",
    "symbol": "1519",
    "name": "華城",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 672.0,
    "stopPrice": 649.0,
    "targetPrice": 702.0,
@@ -158,7 +158,7 @@
    "market": "TWSE",
    "symbol": "2312",
    "name": "金寶",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 26.05,
    "stopPrice": 25.3,
    "targetPrice": 27.05,
@@ -207,7 +207,7 @@
    "market": "TWSE",
    "symbol": "1503",
    "name": "士電",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 183.0,
    "stopPrice": 179.0,
    "targetPrice": 188.0,
@@ -256,7 +256,7 @@
    "market": "TPEX",
    "symbol": "4721",
    "name": "美琪瑪",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 66.6,
    "stopPrice": 64.8,
    "targetPrice": 68.9,
@@ -305,7 +305,7 @@
    "market": "TPEX",
    "symbol": "6146",
    "name": "耕興",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 222.5,
    "stopPrice": 217.0,
    "targetPrice": 229.5,
@@ -353,7 +353,7 @@
    "market": "TWSE",
    "symbol": "2377",
    "name": "微星",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 128.0,
    "stopPrice": 125.0,
    "targetPrice": 132.0,
@@ -404,7 +404,7 @@
    "market": "TPEX",
    "symbol": "3680",
    "name": "家登",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 414.5,
    "stopPrice": 423.0,
    "targetPrice": 394.0,
@@ -441,7 +441,7 @@
    "market": "TWSE",
    "symbol": "4562",
    "name": "穎漢",
-   "tradeDate": "2026-12-30",
+   "tradeDate": "2026-12-29",
    "entryPrice": 29.65,
    "stopPrice": 30.25,
    "targetPrice": 28.2,
@@ -761,6 +761,14 @@
     "prevLimitUp": true
    },
    {
+    "symbol": "6690",
+    "name": "安碁資訊",
+    "market": "TPEX",
+    "prevClose": 372.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
     "symbol": "6727",
     "name": "亞泰金屬",
     "market": "TPEX",
@@ -850,10 +858,10 @@
    }
   ],
   "regime": {
-   "label": "多頭趨勢",
-   "dist": 3.33,
-   "slope": 0.94,
-   "asof": "2026-12-29"
+   "label": "盤整",
+   "dist": -1.39,
+   "slope": 1.43,
+   "asof": "2026-12-28"
   }
  },
  "longObserve": true,
