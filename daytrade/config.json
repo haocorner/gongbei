@@ -295,7 +295,7 @@
     "inst": true,
     "rotation": true,
     "growth": true,
-    "reversal": true,
+    "reversal": false,
     "lifecycle": true
   },
   "strategy_accounts": {
@@ -305,9 +305,9 @@
     "inst": {"min": 50000, "max": 120000, "positions": 10},
     "rotation": {"min": 50000, "max": 120000, "positions": 10},
     "growth": {"min": 50000, "max": 120000, "positions": 10},
-    "pullback": {"min": 80000, "max": 200000, "positions": 6},
+    "pullback": {"min": 80000, "max": 120000, "positions": 6},
     "breakout": {"min": 80000, "max": 200000, "positions": 6},
-    "strength": {"min": 80000, "max": 200000, "positions": 6},
+    "strength": {"min": 80000, "max": 120000, "positions": 6},
     "reversal": {"min": 30000, "max": 60000, "positions": 6}
   }
 }

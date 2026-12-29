@@ -73,6 +73,7 @@ class Panel:
                 if c in ins and q.get("market") in n:
                     n[q["market"]] += 1
             inst_ok.append({m: x >= MIN_INST for m, x in n.items()})
+        self.inst_ok = inst_ok
         past = {}                     # 代號 → 最近 20 個成交日的 [(量, 金額)]
         prev = {}                     # 代號 → (上次有成交的日序, 原始收盤)
         for i, s in enumerate(self.snaps):
@@ -150,6 +151,16 @@ class Panel:
         b.locked_dn[i] = b.h[i] == b.l[i] and b.h[i] <= lim_dn * 1.005   # 整天鎖跌停：賣不掉
 
     # ---------- 查詢 ----------
+    def inst_gaps(self):
+        """法人資料中間漏掉的日子 ["2026-09-01 上市"]。漏一天，要看 20 天法人的策略就會停 20 個交易日。"""
+        out = []
+        for m, name in (("TWSE", "上市"), ("TPEX", "上櫃")):
+            ok = [x[m] for x in self.inst_ok]
+            if True in ok:
+                a, z = ok.index(True), self.T - 1 - ok[::-1].index(True)
+                out += [f"{self.dates[i]} {name}" for i in range(a, z) if not ok[i]]
+        return sorted(out)
+
     def tradable(self, code, t):
         b = self.bars.get(code)
         return bool(b and b.run[t] >= MIN_RUN and mean(b.val[t - 19:t + 1]) >= mkt_min(self.min_value, b.market, self.min_tpex))

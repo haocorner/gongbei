@@ -19,6 +19,8 @@ DESC = {
     "reversal": "比 60 日高點低至少 20%、前 10 日 RSI 曾 < 30 現在站回 40、MACD 柱連兩天縮短、量 > 前 5 日均量、最近 2 天沒有再破 20 日低點、站上 5 日線",
     "lifecycle": "潛伏 → 發動 → 主升 → 高檔震盪 → 衰退，逐日保存狀態與轉換原因",
 }
+MERGED = {"reversal": "跌深好股"}      # 2026-12-29 使用者拍板：超跌反轉的訊號幾乎都符合跌深好股的條件，不再另外列；舊紀錄保留
+GROWTH_ONE = "營收加速（只有一期，待累積）"   # 沒有上一期可比，條件少一關；2026-12-29 使用者拍板先不進模擬倉
 PICKERS = ("accumulate", "pullback", "breakout", "strength", "inst", "rotation", "growth", "reversal")
 PASSIVE_VOL, PASSIVE_AMT = 0.15, 3e8
 
@@ -200,7 +202,7 @@ def growth(p, code, t, ctx):
     c, m20, m60 = b.c[t], b.ma(t, 20), b.ma(t, 60)
     if mom < 0 or c < m20 or c / m60 - 1 > 0.15:
         return None
-    return {"kind": "營收加速" if e.get("prevYoy") is not None else "營收加速（只有一期，待累積）", "level": m20 * 0.97,
+    return {"kind": "營收加速" if e.get("prevYoy") is not None else GROWTH_ONE, "level": m20 * 0.97,
             "facts": {"營收月份": e["ym"], "單月年增%": e["yoy"], "累計年增%": e["cyoy"], "EPS動能%": r1(mom)}}
 
 

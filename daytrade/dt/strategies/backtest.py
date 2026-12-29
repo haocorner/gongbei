@@ -20,7 +20,7 @@ from ..perf import stats
 from ..swingtrack import COST
 from . import base, lifecycle, score
 from .panel import Panel, mean
-from .rules import DESC, NAMES, PICKERS
+from .rules import DESC, MERGED, NAMES, PICKERS
 
 HORIZONS = (5, 10, 20)
 MAIN = 10
@@ -315,13 +315,27 @@ def report(p, start=None, log=None):
             out[name]["verdict"] = "看各階段"
     for name in NAMES:
         out[name]["advice"], out[name]["reason"] = advice(name, out[name])
+        if name in MERGED:
+            out[name]["advice"], out[name]["reason"] = "已併入", f"併進{MERGED[name]}，不再另外列；以前的回測：{out[name]['reason']}"
     cs = [c for t, c in ctrl.items()]
     avg = lambda k: round(mean([c[k] for c in cs if c[k] is not None]), 2)
-    return {"generated": None, "from": p.dates[ts[0]], "to": p.dates[p.T - 1], "days": p.T, "instFrom": next((d for d, s in zip(p.dates, p.snaps) if s.get("inst")), None),
+    return {"generated": None, "from": p.dates[ts[0]], "to": p.dates[p.T - 1], "span": span(p.dates[ts[0]], p.dates[p.T - 1]), "instGaps": p.inst_gaps(), "days": p.T, "instFrom": next((d for d, s in zip(p.dates, p.snaps) if s.get("inst")), None),
             "cost": COST, "main": MAIN, "minN": MIN_N, "minCell": MIN_CELL, "names": NAMES, "desc": DESC,
             "control": {"stocks": round(mean([c["n"] for c in cs])), "plan": avg("plan"), **{f"h{h}": avg(f"h{h}") for h in HORIZONS}},
             "regimeDays": {g: sum(p.regime(t) == g for t in ts) for g in REGIMES},
             "weights": score.WEIGHTS, "gradeAll": pooled(rows), "strategies": out}, rows
+
+
+def span(a, z):
+    """兩個日期相差多久：「約 8.5 個月」。"""
+    from datetime import date
+    d = (date.fromisoformat(z) - date.fromisoformat(a)).days
+    return f"約 {round(d / 30.4 * 2) / 2:g} 個月"
+
+
+def gap_text(gaps):
+    """法人資料缺口的說明；沒有缺口回空字串。"""
+    return "法人資料漏了 " + "、".join(gaps) + "，之後 20 個交易日，法人布局和主力潛伏選不到那個市場的股票。" if gaps else ""
 
 
 def _c(c, x="excess"):
@@ -371,7 +385,9 @@ def markdown(r):
     L += ["", "## 沒買到的訊號", ""] + [f"- {NAMES[k]}：" + "、".join(f"{a} {b}" for a, b in sorted(v['miss'].items())) for k, v in s.items() if v.get("miss")]
     L += ["", "## 規則", ""] + [f"- **{NAMES[k]}**：{DESC[k]}。" for k in NAMES]
     L += ["", "## 限制", "",
-          "- 只有一年資料，盤勢種類少；同時比較十幾組，光靠運氣也可能有一組看起來有差。",
+          f"- 訊號只有{r['span']}（{r['from']} 起），盤勢種類少；同時比較十幾組，光靠運氣也可能有一組看起來有差。各策略起日："
+          + "、".join(f"{NAMES[k]} {s[k]['from'][5:].replace('-', '/')}" for k in PICKERS if s[k].get("from")) + "。",
+          *(["- " + gap_text(r["instGaps"])] if r["instGaps"] else []),
           "- 除權息日的參考價快照沒有存，用開盤價和當天市場跳空推估，跨到的交易另外列排除後結果。股利所得稅不計。",
           "- 成交量含盤後鉅額的日子（均價落在當天高低點外），量改用前 20 日中位數；均價沒有超出高低點的鉅額認不出來。",
           "- 第一次跑完後改過兩處，都是修錯不是調門檻：潛伏的失敗價原本比進入條件還緊，隔天就會誤判衰退；鉅額交易被當成爆量。改前改後的判讀相同。",

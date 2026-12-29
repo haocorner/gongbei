@@ -16,7 +16,7 @@ from ..debug import TZ
 from ..disposal import next_trading_days
 from . import accounts, backtest, base, fundamentals, lifecycle
 from .panel import MIN_RUN, Panel, is_stock
-from .rules import DESC, NAMES, PICKERS
+from .rules import DESC, GROWTH_ONE, MERGED, NAMES, PICKERS
 from .score import GRADES, WEIGHTS
 
 DIR = os.path.join("data", "strategies")
@@ -132,7 +132,7 @@ def update_accounts(p, cfg):
     """推進模擬倉。單獨包起來：這裡出錯不影響訊號與生命週期。"""
     def sig_of(d):
         doc = store.load_json(os.path.join(SIG_DIR, d + ".json")) or {}
-        return [] if doc.get("late") else doc.get("signals") or []
+        return [] if doc.get("late") else [s for s in doc.get("signals") or [] if s["kind"] != GROWTH_ONE]
     doc, keep = accounts.advance(p, _read(ACC, None), _read(ACC_PREV, None), sig_of, cfg)
     if keep:
         _save(ACC_PREV, keep)
@@ -162,6 +162,27 @@ def track_stats(done):
         out[s] = {"n": len(rows), "ok": ok, "net": round(sum(r["h10"] for r in xs) / len(xs), 2) if ok else None,
                   "excess": round(sum(r["x10"] for r in xs) / len(xs), 2) if ok else None,
                   "plan": round(sum(r["plan"] for r in rows) / len(rows), 2) if ok else None}
+    return out
+
+
+STREAK = 10
+
+
+def streaks(p, signals, on):
+    """{"策略|代號": 連續第幾個交易日符合（含今天，最多數到 STREAK）}。只給畫面標「今天新出現」，不影響訊號。
+    營收獲利成長要用當時看到的營收，回頭重算會用到後來的數字，所以讀每天存的訊號；前一天沒有存檔就不標。"""
+    T, live = p.T - 1, {(s["strategy"], s["code"]) for s in signals}
+    if T < 1 or not os.path.exists(os.path.join(SIG_DIR, p.dates[T - 1] + ".json")):
+        live = {x for x in live if x[0] != "growth"}
+    out = {f"{s}|{c}": 1 for s, c in live}
+    only = [k for k in PICKERS if k in on and k != "growth"]
+    for t in range(T - 1, max(MIN_RUN - 1, T - STREAK), -1):
+        if not live:
+            break
+        doc = store.load_json(os.path.join(SIG_DIR, p.dates[t] + ".json")) or {}
+        live &= {(s["strategy"], s["code"]) for s in base.scan(p, t, only=only) + [x for x in doc.get("signals") or [] if x["strategy"] == "growth"]}
+        for s, c in live:
+            out[f"{s}|{c}"] += 1
     return out
 
 
@@ -206,13 +227,17 @@ def daily(snaps, cfg=None, out_dir="docs", ext=None, sectors=None, now=None):
     except Exception as ex:  # noqa: BLE001
         acc = {"error": f"{ex!r}"[:200]}
     play = {k: {x: s[x] for x in ("min", "max", "positions", "stages", "capital", "risk")} for k in accounts.GROUP for s in [accounts.settings(cfg, k)]}
+    try:
+        streak = streaks(p, doc["signals"], doc["on"])
+    except Exception:  # noqa: BLE001  只是標籤，算不出來就不標
+        streak = {}
     life = _read(LIFE, {"date": None, "stocks": {}})
     stocks = [{"code": c, "name": p.bars[c].name, "sec": p.sectors.get(c, ""), **{k: s.get(k) for k in ("stage", "since", "days", "why", "start", "dd", "fake", "tags", "hist")},
                "gain": round((p.bars[c].c[T] / p.bars[c].k[T] / s["startPx"] - 1) * 100, 1) if p.bars[c].c[T] else None,
                "peak": round((s["hi"] / s["startPx"] - 1) * 100, 1)}
               for c, s in life["stocks"].items() if c in p.bars]
     _save(os.path.join(out_dir, "data", "strategies.json"),
-          {**{k: v for k, v in doc.items() if k != "events"}, "updated": now.strftime("%Y-%m-%d %H:%M"), "names": NAMES, "desc": DESC, "order": list(PICKERS), "weights": WEIGHTS,
+          {**{k: v for k, v in doc.items() if k != "events"}, "updated": now.strftime("%Y-%m-%d %H:%M"), "names": NAMES, "desc": DESC, "order": list(PICKERS), "weights": WEIGHTS, "streak": streak, "streakMax": STREAK, "merged": MERGED, "growthOne": GROWTH_ONE,
            "accounts": acc, "play": {**play, "groupName": {k: accounts.GROUP_NAME[g] for k, g in accounts.GROUP.items()}, "advCap": accounts.ADV_CAP},
            "plan": {"atr": base.STOP_ATR, "min": base.STOP_MIN, "max": base.STOP_MAX, "r": base.TARGET_R, "hold": base.MAX_HOLD, "gap": base.ENTRY_GAP},
            "lifecycle": {"date": life["date"], "stages": list(lifecycle.STAGES), "stocks": stocks, "events": doc["events"]},
