@@ -2733,6 +2733,7 @@ function renderPicks() {
     if (!(OL && OL.bias && w.indexOf("大盤預估") === 0)) box.appendChild(h("p", {class: "warn"}, "⚠️ " + w)); });
   var LB = lightBox(PICKS.light); if (LB) box.appendChild(LB);
   if (PICKS.longObserve && PICKS.picks.length) box.appendChild(h("p", {class: "note"}, "👁️ 做多候選先只觀察：回測還看不出優勢，盤中不發進場提醒，績效照常記錄。"));
+  if (PICKS.shortObserve && PICKS.shorts.length) box.appendChild(h("p", {class: "note"}, "👁️ 做空候選也先只觀察：盤中不發進出場提醒，績效照常記錄。竭盡缺口做空不受影響。"));
   if (!PICKS.picks.length && !PICKS.shorts.length) box.appendChild(h("p", {class: "note"}, PICKS.reason ? "今天資料不足、暫不出候選。" : "今天沒有任何一檔通過全部條件。"));
 
 // 優先分數＋通過項數（2026-12-24 顯示排序，不改選股）：既有欄位透明計分
