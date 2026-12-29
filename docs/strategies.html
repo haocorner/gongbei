@@ -90,11 +90,13 @@ function sizeLine(s) {
 function own() {
   if (!M) return put("own", el("p", {class: "mute"}, "這份回測讀不到。"));
   var S = M.strategies, ks = Object.keys(S), man = function (v) { return (v / 10000).toLocaleString("en-US"); };
+  var weak = ks.filter(function (k) { var q = S[k].signal; return q.ok && q.avg > 0 && q.avg <= 2 * q.se; }).map(function (k) { return M.names[k]; });
   put("own", [table(["策略", "勝率", "每筆平均", "筆數", "每檔（萬）"], ks.map(function (k) {
     var q = S[k].signal;
     return el("tr", {}, [el("td", {}, [M.names[k], el("div", {class: "tag"}, S[k].group)]), el("td", {}, q.ok ? q.win + "%" : "不足"), el("td", {class: q.ok ? sg(q.avg) : ""}, q.ok ? pct(q.avg) : "—"),
       el("td", {}, String(q.n)), el("td", {}, man(S[k].min) + "～" + man(S[k].max))]);
   })), el("p", {class: "mute"}, "每個買得到的訊號都算一筆，只看百分比，扣成本。跟你有多少錢無關，錢只決定買幾股。每檔金額是本金 " + man(M.capital) + " 萬時的設定，還沒驗證。"),
+    weak.length ? el("p", {class: "mute"}, weak.join("、") + "的平均是正的，但沒有超過誤差範圍，還不能當成有效。") : null,
     el("details", {}, [el("summary", {}, "本金大小有沒有差（50 萬到 2,000 萬）")].concat(ks.map(function (k) { return el("p", {class: "small"}, [el("b", {}, M.names[k] + "："), S[k].sizeReading || "資料不足"]); }))
       .concat([el("p", {class: "mute"}, "成交量上限和滑價是假設：每檔最多買日均成交值的 1%。")])),
     el("p", {}, el("a", {href: "strategies_accounts.md"}, "看完整買法與本金回測"))]);
