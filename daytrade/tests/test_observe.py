@@ -3,7 +3,7 @@ import json
 import os
 
 from dt import live, perf, review
-from dt.screen import long_observe
+from dt.screen import long_observe, short_observe
 
 RC = review.review_cfg({})
 
@@ -30,14 +30,14 @@ def _run(cfg, tmp_path):
 def test_observe_mutes_long_plan_only(tmp_path):
     m, lo, sh = _run({"long": {"observe_only": True}}, tmp_path)
     assert not any(k in x for x in lo for k in ("進場", "停損", "目標", "保本")), lo
-    assert ("entry", "AAA") in m.sent and ("stop", "AAA") in m.sent and m.observed >= 2   # 狀態照走
+    assert ("entry", "AAA") in m.sent and ("stop", "AAA") in m.sent and m.observed["long"] >= 2   # 狀態照走
     assert any("做空進場確認" in x for x in sh), sh
     assert "AAA" not in (live.daytrade_exit_text(m) or "") and "BBB" in live.daytrade_exit_text(m)
 
 
 def test_observe_off_keeps_alerts(tmp_path):
     m, lo, _ = _run({}, tmp_path)
-    assert any("做多進場確認" in x for x in lo) and any("🛑" in x for x in lo) and m.observed == 0
+    assert any("做多進場確認" in x for x in lo) and any("🛑" in x for x in lo) and m.observed == {"long": 0, "short": 0}
 
 
 def test_observe_keeps_price_alert(tmp_path):
@@ -51,6 +51,37 @@ def test_repo_config_observes_long():
     with open(os.path.join(os.path.dirname(__file__), "..", "config.json"), encoding="utf-8") as f:
         assert long_observe(json.load(f)) is True
     assert long_observe({}) is False
+
+
+def test_observe_mutes_short_plan_only(tmp_path):
+    m = live.Monitor(live.load_targets({"short": {"observe_only": True}}, _picks(tmp_path)), live.live_cfg({}))
+    lo = m.feed(q("AAA", 101, 10), 0) + m.feed(q("AAA", 102, 20), 10)
+    sh = m.feed(q("BBB", 99, 10), 0) + m.feed(q("BBB", 98, 20), 10) + m.feed(q("BBB", 100, 30), 20)
+    assert any("做多進場確認" in x for x in lo), lo
+    assert not any(k in x for x in sh for k in ("進場", "停損", "目標", "保本")), sh
+    assert ("entry", "BBB") in m.sent and ("stop", "BBB") in m.sent and m.observed["short"] >= 2 and m.observed["long"] == 0
+
+
+def test_observe_short_exit_reminder_and_gap(tmp_path):
+    m, _, sh = _run({"short": {"observe_only": True}}, tmp_path)
+    assert ("entry", "BBB") in m.sent and not any("進場" in x for x in sh)
+    assert "BBB" not in (live.daytrade_exit_text(m) or "")          # 13:20 出場提醒也不提
+    p = [{"symbol": "CCC", "name": "C", "entry": 50.0, "prevClose": 50.0, "gap": 6.0, "px": 50.0}]
+    assert "竭盡缺口做空觸發" in live.GapWatch.text(p)                 # 另一套，照推
+
+
+def test_observe_wording():
+    both = {"long": {"observe_only": True}, "short": {"observe_only": True}}
+    assert live.observe_note(both) == "做多、做空候選先只觀察，不發進場提醒。" and live.observe_note({}) == ""
+    x = {"symbol": "BBB", "name": "B", "riskReward": 1.3}
+    assert "今日做空候選（做空先只觀察）：BBB" in live.preopen_report({}, {"shorts": [x], "shortObserve": True})
+    assert "今日做空候選：BBB" in live.preopen_report({}, {"shorts": [x]})
+
+
+def test_repo_config_observes_short():
+    with open(os.path.join(os.path.dirname(__file__), "..", "config.json"), encoding="utf-8") as f:
+        assert short_observe(json.load(f)) is True
+    assert short_observe({}) is False
 
 
 def B(t, p):

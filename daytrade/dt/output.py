@@ -37,6 +37,7 @@ def write_outputs(trade_date, result, reason, warnings, out_dir="docs"):
                    "gap": (result or {}).get("gap") if not reason else None,
                    "light": (result or {}).get("light") if not reason else None,
                    "longObserve": bool((result or {}).get("long_observe")),
+                   "shortObserve": bool((result or {}).get("short_observe")),
                    "outlookFilter": (result or {}).get("outlook_filter")},
                   f, ensure_ascii=False, indent=1)
 
@@ -117,7 +118,8 @@ def notify_text(trade_date, result, reason, warnings, run, debug_link=True, outl
                      + f"\n{_md(p['reason'])}" + (f"\n單筆上限約 {p['posMax'][0]:,}～{p['posMax'][1]:,} 萬" if p.get("posMax") else ""))
     shorts = [x for x in ((result.get("shorts") or {}).get("picks", []) if result and not reason else []) if _ok(x, "short_candidate")]
     if shorts:
-        L.append("\n**── 做空候選（先賣後買）──**\n新口徑績效樣本不足（進場 6 筆）")
+        L.append("\n**── 做空候選（先賣後買）──**\n" + ("先只觀察：回測還看不出優勢，盤中不發進場提醒" if result.get("short_observe")
+                                                       else "新口徑績效樣本不足（進場 6 筆）"))
         for p in shorts:
             L.append(f"\n**{p['rank']}. {_md(p['symbol'])} {_md(p['name'])}** {_md(p['sector'])}"
                      f"\n空 {p['entryPrice']} ／ 損 {p['stopPrice']} ／ 標 {p['targetPrice']}｜風報比 {p['riskReward']}"
