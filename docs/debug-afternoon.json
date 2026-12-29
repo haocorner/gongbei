@@ -1,12 +1,13 @@
 {
  "run": "afternoon",
- "run_id": "20261228-142922",
- "started": "2026-12-28T14:29:22.441660+08:00",
- "summary": "✅3 ⚠️1 ❌0",
+ "run_id": "20261229-133637",
+ "started": "2026-12-29T13:36:37.662125+08:00",
+ "summary": "✅4 ⚠️0 ❌0",
  "notes": [
-  "交易日還停在 2026-12-24，收盤後改用今天 2026-12-28（只收今天日期的 MIS 報價）",
-  "MIS 取得 1604/1958 檔",
-  "2026-12-28 暫定快照已存：1604 檔（MIS 最終價，成交值為估算）"
+  "交易日還停在 2026-12-28，收盤後改用今天 2026-12-29（只收今天日期的 MIS 報價）",
+  "MIS 取得 1608/1955 檔",
+  "2026-12-29 暫定快照已存：1608 檔（MIS 最終價，成交值為估算）",
+  "加權指數暫定收盤 38774.44 已寫入大盤預估"
  ],
  "funnel": [],
  "steps": [
@@ -14,11 +15,11 @@
    "name": "trading_date",
    "status": "ok",
    "critical": true,
-   "ms": 874,
+   "ms": 922,
    "infos": {
-    "http": "2032B application/json;charset=UTF-8",
+    "http": "2114B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261201&response=json",
-    "最近交易日": "2026-12-24"
+    "最近交易日": "2026-12-28"
    },
    "warnings": [],
    "error": null,
@@ -28,9 +29,9 @@
    "name": "outlook:us",
    "status": "ok",
    "critical": false,
-   "ms": 8121,
+   "ms": 8075,
    "infos": {
-    "http": "8094B application/json;charset=utf-8",
+    "http": "7971B application/json;charset=utf-8",
     "檔數": 5
    },
    "warnings": [],
@@ -39,30 +40,26 @@
   },
   {
    "name": "outlook:taiex",
-   "status": "warn",
+   "status": "ok",
    "critical": false,
-   "ms": 4996,
+   "ms": 2546,
    "infos": {
     "http": "2317B application/json;charset=UTF-8",
     "月份補抓": 2,
-    "交易日數": 503
+    "交易日數": 504
    },
-   "warnings": [
-    "第1次失敗 https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261201&response=json → URLError(gaierror(-2, 'Name or service not known'))"
-   ],
+   "warnings": [],
    "error": null,
-   "hints": [
-    "HTTP 403/429 或逾時：可能被擋雲端 IP 或請求太快 → 調高 config.request_delay；仍失敗就改用自架 runner 或本機排程。"
-   ]
+   "hints": []
   },
   {
    "name": "outlook:txo",
    "status": "ok",
    "critical": false,
-   "ms": 1671,
+   "ms": 1488,
    "infos": {
-    "txo解析": "原始 3209 筆，月選 1782 筆（代號月份字母：A～L 買權、M～X 賣權）",
-    "txo": "ATM 37,900 跨式 2860 點，隱含波動 7.6%，到期 2027-01-20（23 天）"
+    "txo解析": "原始 2879 筆，月選 1782 筆（代號月份字母：A～L 買權、M～X 賣權）",
+    "txo": "ATM 38,800 跨式 2790 點，隱含波動 7.2%，到期 2027-01-20（22 天）"
    },
    "warnings": [],
    "error": null,
