@@ -40,6 +40,19 @@ def load_json(path, default=None):
         return default
 
 
+MIN_INST = 100   # 該市場當天法人資料少於這個檔數＝當天沒資料
+
+
+def inst_missing(snap):
+    """這份快照缺哪個市場的法人資料：["TWSE", "TPEX"] 的子集。沒有收盤行情的市場不算缺。"""
+    ins, out = (snap or {}).get("inst") or {}, []
+    for m in ("TWSE", "TPEX"):
+        codes = [c for c, q in ((snap or {}).get("quotes") or {}).items() if q.get("market") == m]
+        if codes and sum(c in ins for c in codes) < min(MIN_INST, len(codes)):
+            out.append(m)
+    return out
+
+
 def dates():
     if not os.path.isdir(SNAP_DIR):
         return []

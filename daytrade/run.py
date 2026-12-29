@@ -46,16 +46,18 @@ def cmd_snapshot(cfg, args):
     if existing and (existing.get("meta") or {}).get("provisional") and not args.force:
         run.note(f"{td} 為盤後暫定快照，改抓官方收盤資料覆蓋")
         existing = None
-    if existing and existing.get("inst") and not args.force:
+    lack = store.inst_missing(existing) if existing else []
+    if existing and existing.get("inst") and not lack and not args.force:
         run.note(f"{td} 快照已存在且含法人資料，略過")
         return finish(run)
     if existing and not args.force:
-        run.note(f"{td} 快照已存在但缺法人資料，只補法人")
+        run.note(f"{td} 快照已存在但缺法人資料，只補法人（{'、'.join(lack) or '全部'}）")
         inst = {}
-        for mk in ("twse", "tpex"):
-            inst.update(S.fetch_inst(run, cfg, mk, td))
+        for mk in ("twse", "tpex"):       # 只缺一個市場也要補（2026-12-29：以前有一邊就當成齊了，9/1 上市因此漏掉）
+            if not lack or mk.upper() in lack:
+                inst.update(S.fetch_inst(run, cfg, mk, td))
         if inst:
-            existing["inst"] = inst
+            existing["inst"] = {**(existing.get("inst") or {}), **inst}
             store.save(existing, keep_n(cfg))
         return finish(run)
     twse, tpex = S.fetch_quotes(run, cfg, "twse", td), S.fetch_quotes(run, cfg, "tpex", td)
@@ -582,6 +584,11 @@ def cmd_extra(cfg, args):
             run.note(f"處置追蹤失敗：{ex!r}"[:300])
         overview.build(run, cfg, ds)
         build_outlook(run, cfg)
+        try:
+            if fill_inst_gaps(run, cfg, today):
+                rerun_strategy_backtests(run)
+        except Exception as ex:  # noqa: BLE001
+            run.note(f"補法人資料失敗：{ex!r}"[:300])
     web.build_web(run, cfg)
     return finish(run)
 
@@ -647,6 +654,54 @@ def cmd_web(cfg, args):
     run = Run("web")
     web.build_web(run, cfg)
     return finish(run)
+
+
+INST_GAPS = os.path.join("data", "inst_gaps.json")
+GAP_TRIES, GAP_LIMIT = 5, 3      # 同一個缺口最多試 5 天、一次最多補 3 個
+
+
+def fill_inst_gaps(run, cfg, today):
+    """補歷史快照裡漏掉的法人資料（2026-12-29：9/1 缺上市，害法人布局、主力潛伏整個 9 月沒有上市股）。
+    只補「開始有資料之後」中間漏掉的日子；最新一天由快照流程補。同一個缺口一天只試一次。回傳補好的 ["日期 市場"]。"""
+    fetch = {"TWSE": S.fetch_inst_twse_by_date, "TPEX": S.fetch_inst_tpex_by_date}
+    ds = store.dates()[-250:]
+    lack = {d: store.inst_missing(store.load(d)) for d in ds}
+    tried, done, n = _read_json(INST_GAPS, {}), [], 0
+    for mk, fn in fetch.items():
+        first = next((i for i, d in enumerate(ds) if mk not in lack[d]), len(ds))
+        for i in range(first + 1, len(ds) - 1):
+            d, key = ds[i], f"{ds[i]} {mk}"
+            cnt, last = tried.get(key, [0, ""])
+            if mk not in lack[d] or n >= GAP_LIMIT or last == today or cnt >= GAP_TRIES:
+                continue
+            n += 1
+            tried[key] = [cnt + 1, today]
+            got, snap = fn(run, cfg, d), store.load(d)
+            new = {**(snap.get("inst") or {}), **got}
+            near = [(store.load(ds[j]).get("inst") or {}) for j in (i - 1, i + 1)]
+            if mk in store.inst_missing({**snap, "inst": new}) or any(got.items() <= x.items() for x in near):
+                run.note(f"{key} 法人沒補到（資料不足，或來源給的是別天的資料）")
+                continue
+            snap["inst"] = new
+            snap.setdefault("meta", {})["inst"] = len(new)
+            store.save(snap, keep_n(cfg))
+            tried.pop(key)
+            done.append(key)
+    if n:
+        with open(INST_GAPS, "w", encoding="utf-8") as f:
+            json.dump(tried, f, ensure_ascii=False)
+    if done:
+        run.note("已補法人資料：" + "、".join(done))
+    return done
+
+
+def rerun_strategy_backtests(run):
+    """歷史資料補過之後，九策略的兩份回測重跑一次（只寫 docs 的回測檔）。"""
+    from dt.strategies import accounts_backtest, backtest
+    with run.step("strategy_backtests") as st:
+        backtest.main([])
+        accounts_backtest.main([])
+        st.info("九策略回測", "已用補好的資料重跑")
 
 
 def cmd_backfill_inst(cfg, args):

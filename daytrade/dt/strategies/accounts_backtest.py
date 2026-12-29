@@ -16,7 +16,7 @@ import random
 
 from .. import store
 from . import accounts as A, base
-from .backtest import MIN_N, load_panel, one
+from .backtest import MIN_N, gap_text, load_panel, one, span
 from .panel import MIN_RUN, mean
 from .rules import NAMES, PICKERS
 
@@ -134,7 +134,8 @@ def report(p, cfg, sig=None):
                      "random": {"min": rnd[0], "median": rnd[len(rnd) // 2], "max": rnd[-1], "beat": sum(x < main["ret"] for x in rnd), "of": len(rnd)},
                      "index": round(ix * 100, 2) if ix is not None else None}
     s0 = A.settings(cfg, "breakout")
-    return {"to": p.dates[-1], "capital": s0["capital"], "risk": s0["risk"], "minN": MIN_N, "advCap": A.ADV_CAP, "impact": A.IMPACT, "sizes": [f"{m:g}" for m in SIZES],
+    first = min(x["from"] for x in out.values() if x.get("from"))
+    return {"to": p.dates[-1], "from": first, "span": span(first, p.dates[-1]), "instGaps": p.inst_gaps(), "capital": s0["capital"], "risk": s0["risk"], "minN": MIN_N, "advCap": A.ADV_CAP, "impact": A.IMPACT, "sizes": [f"{m:g}" for m in SIZES],
             "labels": {k: n for k, n, _ in VARIANTS}, "pairLabels": {f"{a}-{b}": n for a, b, n in PAIRS}, "names": NAMES, "strategies": out}
 
 
@@ -168,10 +169,12 @@ def markdown(r):
     ks = list(r["labels"])
     L += ["", "| 策略 | " + " | ".join(r["labels"][k] for k in ks) + " | " + " | ".join(r["pairLabels"].values()) + " |", "|---|" + "---:|" * len(ks) + "---|" * len(r["pairLabels"])]
     L += [f"| {n} | " + " | ".join(f"{x['variants'][k]['ret']:+.2f}%" for k in ks) + " | " + " | ".join(c(x["pairs"][k]) for k in r["pairLabels"]) + " |" for n, x in T]
-    L += ["", "## 模擬倉：挑到哪幾檔的運氣", "", f"檔數有限，訊號太多時只能挑幾檔。同樣買法改成隨機先買，跑 {SEEDS} 次。", "", "| 策略 | 分數高先買 | 隨機最差 | 隨機中間 | 隨機最好 | 贏過幾次隨機 |", "|---|---:|---:|---:|---:|---:|"]
-    L += [f"| {n} | {x['variants']['range']['ret']:+.2f}% | {x['random']['min']:+.2f}% | {x['random']['median']:+.2f}% | {x['random']['max']:+.2f}% | {x['random']['beat']}／{x['random']['of']} |" for n, x in T]
+    L += ["", "## 模擬倉：挑到哪幾檔的運氣", "", f"檔數有限，訊號太多時只能挑幾檔。同樣買法改成隨機先買，跑 {SEEDS} 次。隨機最差到最好差很多，代表單一報酬數字不能當成策略好壞。", "",
+          "| 策略 | 分數高先買 | 其中還沒賣的 | 隨機最差 | 隨機中間 | 隨機最好 | 贏過幾次隨機 |", "|---|---:|---:|---:|---:|---:|---:|"]
+    L += [f"| {n} | {x['variants']['range']['ret']:+.2f}% | {x['variants']['range']['openPct']:+.2f}% | {x['random']['min']:+.2f}% | {x['random']['median']:+.2f}% | {x['random']['max']:+.2f}% | {x['random']['beat']}／{x['random']['of']} |" for n, x in T]
     L += ["", "沒買的訊號：", ""] + [f"- {n}：訊號 {x['signals']} 筆；" + "、".join(f"{a} {b}" for a, b in x["variants"]["range"]["skip"].items()) for n, x in T]
-    L += ["", "## 限制", "", "- 只有一年資料，抱越久結束的筆數越少；相對強度 7 月才開始有訊號，法人相關策略 6 月底才有。",
+    L += ["", "## 限制", "", f"- 訊號只有{r['span']}（{r['from']} 起），抱越久結束的筆數越少；每個策略開始的日子不同，看上面的「起日」。",
+          *(["- " + gap_text(r["instGaps"])] if r["instGaps"] else []),
           "- 零股有自己的交易時段和成交價，快照只有整股價格，這裡零股也用整股的開盤價，實際可能買貴一點。",
           "- 成交量上限和滑價係數是假設，沒有用真實成交驗證；停損遇到跳空會超過 1%。", "- 除權息日參考價是推估的，股利視為再投入，不計股利所得稅。", ""]
     return "\n".join(L)

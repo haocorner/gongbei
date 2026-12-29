@@ -97,6 +97,9 @@ K 線類由快照在瀏覽器計算；其餘由 `screen` 每天早上抓進 `dat
 - 買法與本金回測：`python -m dt.strategies.accounts_backtest`，輸出 `docs/strategies_accounts.md`。
 - 每次網站更新時順便算（`web.build_web` 最後一步，沒有新排程）；整段失敗只在除錯報告多一行，不影響更新與通知。
 - 訊號存 `data/strategies/signals/日期.json`，下一個交易日 09:00 後不再改寫；開盤後才補算的標 `late`，不列入績效。影子交易結束後存 `trades.json`，只增不刪。
+- 同一檔只列一次：頁面預設「全部」把各策略選到的合併，標出連續第幾天；細節在各策略的分頁（2026-12-29）。
+- 法人資料漏抓：每次 `extra` 會自動補歷史缺口（一天試一次、最多 5 天，狀態在 `data/inst_gaps.json`），補到就重跑兩份回測；晚上的系統自檢會提醒今天和前一個交易日缺哪個市場（2026-12-29）。
+- 營收獲利成長存滿兩期營收才進模擬倉；超跌反轉已併進跌深好股（2026-12-29）。
 - 生命週期逐日往前推（`lifecycle.json`），同一天重跑從前一個交易日的狀態重推，結果一樣。
 - 營收、EPS 從現在起每期存進 `data/fundamentals/`，記下第一次看到的日期；以前沒存，所以營收獲利成長策略的回測標資料不足。
 - 回測：`python -m dt.strategies.backtest`（歷史補好後加 `--snap-dir 資料夾`），輸出 `docs/strategies_backtest.md`。規則、門檻、判準寫在 `rules.py`、`base.py`、`backtest.py` 開頭；門檻在跑回測前定好，要改由使用者拍板並附日期。

@@ -7,6 +7,8 @@
   生命週期不買賣，沒有帳戶。
 這些數字和下面的規則都在 2026-12-29 跑回測之前定好，是起始設定，還沒有驗證。
 
+2026-12-29 使用者拍板：多頭回檔、相對強度的上限 20 萬改成 12 萬（config.json）。停損距離多半接近 10%，1% 風險上限會壓到 10 萬左右，
+  原本的 20 萬幾乎買不到；1% 風險上限不變。
 每檔買多少：在區間內由「分數」和「停損距離」各決定一半（分數 50→90、停損距離 10%→4% 對應區間下限→上限），
   再限制碰到停損最多虧帳戶的 1%（跳空可能超過）。股數用訊號當天收盤價換算，零股照算。
 第二次買（轉強確認）：第一次買進後 10 個交易日內，收盤站上「訊號日（含）前 10 日最高價」且高於第一次買價 → 隔天開盤買；
@@ -290,7 +292,8 @@ def summary(a):
         dd = min(dd, x / peak - 1)
     n = [r["net"] for r in a["closed"]]
     w, l = [x for x in n if x > 0], [x for x in n if x <= 0]
-    return {"ret": round((eq[-1] / a["capital"] - 1) * 100, 2), "equity": round(eq[-1]), "maxDD": round(dd * 100, 2), "closed": len(n), "open": len(a["pos"]),
+    return {"ret": round((eq[-1] / a["capital"] - 1) * 100, 2), "equity": round(eq[-1]),
+            "openPct": round(sum(s["units"] * s["last"] - s["cost"] for s in a["pos"].values()) / a["capital"] * 100, 2), "maxDD": round(dd * 100, 2), "closed": len(n), "open": len(a["pos"]),
             "win": round(len(w) / len(n) * 100) if n else None, "pf": round(sum(w) / -sum(l), 2) if l and sum(l) < 0 else None,
             "avgNet": round(mean(n)) if n else None, "avgCost": round(mean([r["cost"] for r in a["closed"]])) if n else None,
             "fees": round(a["fees"]), "slip": round(a["slip"]), "costPct": round((a["fees"] + a["slip"]) / a["turnover"] * 100, 3) if a["turnover"] else None,

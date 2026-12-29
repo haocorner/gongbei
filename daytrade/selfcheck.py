@@ -46,7 +46,17 @@ def load_snapshot(d):
     return load_json(os.path.join(DATA, "snapshots", f"{d}.json.gz")) or load_json(os.path.join(DATA, "snapshots", f"{d}.json"))
 
 
-def read_state(today):
+def inst_missing(snap):
+    """缺哪個市場的法人資料（有收盤行情、法人卻不到 100 檔）。跟 dt/store.py 同一個標準。"""
+    ins, out = snap.get("inst") or {}, []
+    for m, name in (("TWSE", "上市"), ("TPEX", "上櫃")):
+        codes = [c for c, q in (snap.get("quotes") or {}).items() if q.get("market") == m]
+        if codes and sum(c in ins for c in codes) < min(100, len(codes)):
+            out.append(name)
+    return out
+
+
+def read_state(today, prev=None):
     """把要檢查的檔案讀成一個 dict（測試可直接餵假資料）。"""
     return {
         "picks": load_json(os.path.join(DOCS, "picks.json")),
@@ -54,6 +64,7 @@ def read_state(today):
         "debug_live": load_json(os.path.join(DOCS, "debug-live.json")),
         "events": load_json(os.path.join(DOCS, "data", "live_events.json")),
         "snapshot": load_snapshot(today),
+        "prev_snapshot": prev and load_snapshot(prev),
         "flow": os.path.exists(os.path.join(DATA, "flow", f"{today}.json")),
     }
 
@@ -230,6 +241,10 @@ def evaluate(slot, now, cfg, state, runs):
             P.append(("❌", "今天的收盤快照沒有產生"))
         elif (snap.get("meta") or {}).get("provisional"):
             P.append(("⚠️", "今天的快照還是 13:40 暫定版，正式版沒覆蓋（21:40 會再試）"))
+        for s, tail in ((snap, "21:40 會再試"), (state.get("prev_snapshot"), "之後每天會自動再補")):   # 2026-12-29：9/1 漏了上市都沒人發現
+            m = inst_missing(s) if s and not (s.get("meta") or {}).get("provisional") else []
+            if m:
+                P.append(("⚠️", f"{s.get('date')} 缺{'、'.join(m)}法人資料（{tail}）"))
         nxt = next_trading_day(today, cfg)
         if picks_d != nxt:
             P.append(("❌", f"還沒選好下一交易日（{nxt}）候選（picks.json tradeDate={picks_d}）"))
@@ -279,7 +294,7 @@ def main(argv=None):
     slot = a.slot if a.slot != "auto" else slot_for(now, os.environ.get("SCHEDULE", ""))
     repo, token = os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GH_TOKEN", "")
     runs = fetch_runs(repo, token, window_start(slot, today, cfg) - timedelta(hours=12))
-    problems, actions = evaluate(slot, now, cfg, read_state(today), runs)
+    problems, actions = evaluate(slot, now, cfg, read_state(today, prev_trading_day(today, cfg)), runs)
     done = []
     for wf, inputs, label in actions:
         if a.dry_run:

@@ -670,13 +670,14 @@ def test_switch_off_one_keeps_others_and_records(world):
     run(149, {})                                                                            # 再打開：中間幾天補推回來
     assert json.load(open(engine.LIFE))["date"] == snaps[149]["date"]
     cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json"), encoding="utf-8"))
-    assert cfg["strategies"] == {k: True for k in R.NAMES}
+    assert cfg["strategies"] == {k: k not in R.MERGED for k in R.NAMES}          # 併入別的名單的才關
 
 
 def test_daily_accounts_match_replay_and_rerun(world):
     """每天存檔、讀檔往前推，要跟一次跑完一樣；同一天重跑不會重複買。"""
     snaps, sec = world
     cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json"), encoding="utf-8"))
+    cfg["strategies"] = {}                       # 全部打開，才能跟一次跑完的比
     day = lambda i, h: engine.daily(snaps[i - 129:i + 1], cfg, "docs", {}, sec, now=datetime.fromisoformat(snaps[i]["date"] + h).replace(tzinfo=TZ))
     for i in range(130, 150):
         day(i, "T17:00:00")
