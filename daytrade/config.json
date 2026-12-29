@@ -293,5 +293,17 @@
     "growth": true,
     "reversal": true,
     "lifecycle": true
+  },
+  "strategy_accounts": {
+    "capital": 1000000,
+    "risk_pct": 1.0,
+    "accumulate": {"min": 50000, "max": 120000, "positions": 10},
+    "inst": {"min": 50000, "max": 120000, "positions": 10},
+    "rotation": {"min": 50000, "max": 120000, "positions": 10},
+    "growth": {"min": 50000, "max": 120000, "positions": 10},
+    "pullback": {"min": 80000, "max": 200000, "positions": 6},
+    "breakout": {"min": 80000, "max": 200000, "positions": 6},
+    "strength": {"min": 80000, "max": 200000, "positions": 6},
+    "reversal": {"min": 30000, "max": 60000, "positions": 6}
   }
 }
