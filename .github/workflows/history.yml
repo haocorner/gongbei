@@ -1,0 +1,27 @@
+name: History backfill
+on:
+  push:
+    branches: [history-data]
+    paths: ["fetch.py", ".github/workflows/history.yml"]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        args: ["market", "2023-12-01 2024-06-30 2024H1", "2024-07-01 2024-12-31 2024H2", "2025-01-01 2025-06-30 2025H1", "2025-07-01 2025-12-28 2025H2", "2025-12-29 2026-06-05 2026H1inst inst"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: main, path: main_src}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -u fetch.py main_src/daytrade ${{ matrix.args }}
+      - run: |
+          git config user.name "dt-bot"; git config user.email "dt-bot@users.noreply.github.com"
+          git add data; git commit -m "history: ${{ matrix.args }}" || exit 0
+          for i in 1 2 3 4 5; do git pull --rebase && git push && exit 0; sleep 5; done; exit 1
