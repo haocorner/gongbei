@@ -2,7 +2,7 @@
 
 訊號：第 T 日收盤後產生 → T+1 開盤進場。
   {"date", "code", "name", "sec", "strategy", "kind", "close", "entryMax", "stop", "target", "level", "regime", "facts"}
-  另有 score／grade／full／parts：策略評分（score.py），只供顯示與記錄。
+  val20 是 20 日均成交值（元）。另有 score／grade／full／parts：策略評分（score.py），只供顯示與記錄。
   價格都是訊號當天的原始價；level 是該策略的失效參考價（只顯示，不參與統一出場）。
 統一出場（2026-12-29 定，回測前固定）：停損＝收盤 − 2×ATR14（限制在 4%～10%）、目標＝收盤 + 2 倍停損距離、
   最多抱 20 個交易日；T+1 開盤高於收盤 3%（entryMax）、開盤就漲停、或開盤已跌破停損 → 不進場。
@@ -27,7 +27,7 @@ def make_signal(p, code, t, strategy, hit):
     raw = lambda x: round(x / k, 2)
     return {"date": p.dates[t], "code": code, "name": b.name, "sec": p.sectors.get(code, ""), "strategy": strategy, "kind": hit["kind"],
             "close": raw(b.c[t]), **{x: raw(v) for x, v in px.items()}, "level": raw(hit["level"]) if hit.get("level") else None,
-            "regime": p.regime(t), "facts": hit.get("facts") or {}}
+            "regime": p.regime(t), "facts": hit.get("facts") or {}, "val20": round(sum(b.val[t - 19:t + 1]) / 20)}
 
 
 def scan(p, t, fund=None, only=None, errors=None):

@@ -9,7 +9,7 @@ import pytest
 
 from dt import regime
 from dt.debug import TZ, Run
-from dt.strategies import backtest as BT, base, engine, fundamentals as FD, lifecycle as LC, rules as R, score as SC
+from dt.strategies import accounts as AC, accounts_backtest as AB, backtest as BT, base, engine, fundamentals as FD, lifecycle as LC, rules as R, score as SC
 from dt.strategies.panel import Panel
 
 
@@ -483,6 +483,126 @@ def test_advice_follows_fixed_criteria():
     assert BT.advice("growth", {})[0] == BT.advice("lifecycle", {})[0] == "再觀察"
 
 
+# ---------- 模擬倉 ----------
+def acct(rows, play, sig=None, first=2, name="breakout", **kw):
+    """一檔股票：前 first 天平盤，之後照 rows 走；第 first−1 天收盤後有訊號。"""
+    p = Panel(make({"1111": flat(first) + rows}, fill=0))
+    g = {"code": "1111", "strategy": name, "close": 100.0, "entryMax": 103.0, "stop": 95.0, "target": 110.0, "level": None, "score": 90, **(sig or {})}
+    s = {**AC.settings({}, name), "limit": False, **play}
+    a = AC.new(s)
+    for t in range(first, p.T):
+        AC.step(p, a, s, t, [g] if t == first else [])
+    return p, a, s
+
+
+def test_fee_minimum_and_odd_lots():
+    assert AC.fee(1000, 10) == 20 and AC.fee(150_000, 1500) == pytest.approx(85.5 + 42.75)        # 1 張＋500 股：兩張單
+    assert AC.fee(105_000, 1050) == pytest.approx(100_000 * 0.000855 + 20)                        # 零股那張不到低消
+
+
+def test_amount_range_and_risk_cap():
+    s = AC.settings({}, "breakout")
+    amt = lambda score, dist, **k: AC.amount_for({"score": score}, dist, {**s, **k}, 1_000_000)
+    assert amt(90, 0.04) == 200_000 and amt(50, 0.10) == 80_000 and amt(None, 0.04) == pytest.approx(170_000)
+    assert amt(90, 0.10) == pytest.approx(100_000)                                                # 區間算出 14 萬，1% 風險上限砍到 10 萬
+    assert amt(0, 0.04, mode="max") == 200_000 and amt(99, 0.04, mode="min") == 80_000
+    with pytest.raises(ValueError):
+        AC.settings({"strategy_accounts": {"breakout": {"min": 5, "max": 1}}}, "breakout")
+    assert AC.settings({"strategy_accounts": {"capital": 5e5, "inst": {"positions": 3}}}, "inst")["positions"] == 3
+
+
+def test_one_share_minimum_so_price_never_drops_a_signal():
+    p = Panel(make({"1111": flat(4, 40000.0)}, fill=0))
+    s = {**AC.settings({}, "accumulate"), "limit": False}
+    a = AC.new(s)
+    AC.step(p, a, s, 2, [{"code": "1111", "close": 40000.0, "entryMax": 41200.0, "stop": 38000.0, "target": 44000.0, "score": 60}])
+    assert round(a["pos"]["1111"]["units"]) == 1
+
+
+def test_trailing_stop_and_box_exit():
+    up = [[100, 101, 99, 100, 5e6]] + [[100 + 4 * k, 105 + 4 * k, 100 + 4 * k, 104 + 4 * k, 5e6] for k in range(5)]
+    _, a, _ = acct(up + [[119, 119, 110, 112, 5e6]], {})
+    r = a["closed"][0]
+    assert r["why"] == "移動停損" and r["pct"] == pytest.approx(120 * 0.95 - 100 - 0.571, abs=0.1)    # 最高收盤 120，停損跟到 114；110 停利不適用
+    _, a, _ = acct([[100, 101, 99, 100, 5e6], [100, 100, 97, 98, 5e6], [97, 98, 96, 97, 5e6]], {}, {"level": 99.0})
+    assert a["closed"][0]["why"] == "跌回箱內" and a["closed"][0]["pct"] == pytest.approx(-3 - 0.571, abs=0.05)   # 收盤跌回，隔天開盤出
+
+
+def test_second_buy_needs_confirmation_known_before_open():
+    base_ = [[100, 100.9, 99.5, 100, 5e6]] * 3
+    p, a, _ = acct(base_ + [[100, 103, 100, 102.5, 5e6], [102.6, 103, 102, 102.8, 5e6]], {}, name="accumulate")
+    s = a["pos"]["1111"]
+    assert s["stage"] == 2 and 100 < s["en"] < 102.6                                             # 確認那天收盤之後，隔天開盤才買
+    _, a, _ = acct(base_ + [[100, 103, 100, 102.5, 5e6]], {}, name="accumulate")
+    assert a["pos"]["1111"]["stage"] == 1                                                        # 當天還沒買
+    _, a, _ = acct([[100, 100.9, 99.5, 100, 5e6]] * 14, {}, name="accumulate")
+    assert a["pos"]["1111"].get("single") and a["pos"]["1111"]["half"] == 0                      # 逾期不補
+    loss = lambda s: s["units"] * (s["en"] - s["stop"])
+    assert loss(s) <= 10_000 * 1.01                                                               # 兩筆合計仍在 1% 內
+
+
+def test_counter_time_exit_and_no_buy_when_locked():
+    _, a, _ = acct([[100, 101, 99, 100, 5e6]] * 12, {}, name="reversal")
+    assert a["closed"][0]["why"] == "到期" and a["equity"][-1][2] == 0
+    _, a, _ = acct([[110, 110, 110, 110, 5e6]], {}, {"entryMax": 120.0})
+    assert a["skip"]["沒買到"] == 1 and a["cash"] == 1_000_000
+
+
+def test_room_cash_and_priority():
+    s = {str(1101 + k): flat(6) for k in range(8)}
+    p = Panel(make(s, fill=0))
+    play = {**AC.settings({}, "breakout"), "limit": False, "positions": 3}
+    g = [{"code": c, "close": 100.0, "entryMax": 103.0, "stop": 95.0, "target": 110.0, "score": sc} for c, sc in zip(s, (50, 90, None, 70, 70, 60, 55, 52))]
+    a = AC.new(play)
+    AC.step(p, a, play, 2, g)
+    assert set(a["pos"]) == {"1102", "1104", "1105"} and a["skip"]["檔數已滿"] == 5                # 分數高先買，同分看成交值、代號
+    AC.step(p, a, play, 3, g)
+    assert a["skip"]["已經持有"] == 3 and len(a["pos"]) == 3
+    big = {**play, "positions": 8, "min": 300_000, "max": 300_000, "risk": 1}
+    a = AC.new(big)
+    AC.step(p, a, big, 2, g)
+    assert a["cash"] >= 0 and a["skip"]["現金不夠"] >= 4
+
+
+def test_turnover_limit_and_rising_cost():
+    p = Panel(make({"1111": flat(30)}, fill=0))                                                  # 日均成交值 5 億
+    b, play = p.bars["1111"], {"limit": True}
+    assert AC.adv(b, 25) == 5e8 and AC.slip(b, 25, 1e4, play) == 0.0005
+    assert AC.slip(b, 25, 5e6, play) == pytest.approx(0.0025) and AC.slip(b, 25, 5e6, {}) == 0.0005
+    s = {**AC.settings({}, "breakout"), "capital": 1e8, "min": 8e6, "max": 2e7}
+    a = AC.new(s)
+    AC.step(p, a, s, 25, [{"code": "1111", "close": 100.0, "entryMax": 103.0, "stop": 95.0, "target": 110.0, "score": 90}])
+    assert a["limited"] == 1 and a["pos"]["1111"]["cost"] == pytest.approx(5e6, rel=0.01)
+
+
+def test_win_rate_does_not_depend_on_money():
+    """策略成績：本金、檔數、每檔金額怎麼改，每個訊號的百分比都一樣。"""
+    snaps, sec, tai = noisy()
+    p = Panel(snaps, sec, tai)
+    sig = [(t, s) for t in range(66, p.T) for s in base.scan(p, t)]
+    seen = {}
+    for t, s in sig[::7]:
+        r = [AC.per_signal(p, s, t, {**AC.settings({}, s["strategy"]), **k}) for k in ({}, {"capital": 1e4, "min": 1, "max": 2, "positions": 1}, {"capital": 1e10, "min": 1e8, "max": 1e9})]
+        assert r[0] == r[1] == r[2]
+        seen[s["strategy"]] = 1
+    assert len(seen) >= 4
+
+
+def test_accounts_never_use_later_days():
+    snaps, sec, tai = noisy()
+    full = Panel(snaps, sec, tai)
+    sig = {t: base.scan(full, t) for t in range(66, 150)}
+    cut = Panel(snaps[:131], sec, tai)
+    for name in AC.GROUP:
+        mine = {t: [s for s in v if s["strategy"] == name] for t, v in sig.items()}
+        s = AC.settings({}, name)
+        a, b = AB.run(full, mine, s, 66), AB.run(cut, mine, s, 66)
+        assert [x[:2] for x in a["equity"][:len(b["equity"])]] == [[d, pytest.approx(v, abs=0.05)] for d, v, _ in b["equity"]]
+        assert a["closed"][:len(b["closed"])] == b["closed"]
+        for d, eq, val in a["equity"]:
+            assert eq > 0 and val <= eq * 1.0001                                                  # 不會借錢買
+
+
 # ---------- 每日紀錄 ----------
 def run_daily(snaps, sec, day_time):
     return engine.daily(snaps, {}, "docs", {}, sec, now=datetime.fromisoformat(day_time).replace(tzinfo=TZ))
@@ -551,6 +671,35 @@ def test_switch_off_one_keeps_others_and_records(world):
     assert json.load(open(engine.LIFE))["date"] == snaps[149]["date"]
     cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json"), encoding="utf-8"))
     assert cfg["strategies"] == {k: True for k in R.NAMES}
+
+
+def test_daily_accounts_match_replay_and_rerun(world):
+    """每天存檔、讀檔往前推，要跟一次跑完一樣；同一天重跑不會重複買。"""
+    snaps, sec = world
+    cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json"), encoding="utf-8"))
+    day = lambda i, h: engine.daily(snaps[i - 129:i + 1], cfg, "docs", {}, sec, now=datetime.fromisoformat(snaps[i]["date"] + h).replace(tzinfo=TZ))
+    for i in range(130, 150):
+        day(i, "T17:00:00")
+        one = open(engine.ACC).read()
+        day(i, "T21:40:00")
+        assert open(engine.ACC).read() == one
+    p = Panel(snaps, sec, dict(json.load(open("data/taiex_hist.json"))))
+    sig = {t: base.scan(p, t) for t in range(130, 150)}
+    got, traded = json.load(open(engine.ACC))["accounts"], 0
+    for name in AC.GROUP:
+        a = AB.run(p, {t: [s for s in v if s["strategy"] == name] for t, v in sig.items()}, AC.settings(cfg, name), 130)
+        assert got[name]["equity"][-1][1] == pytest.approx(a["equity"][-1][1], abs=2) and set(got[name]["pos"]) == set(a["pos"])
+        assert [(r["code"], r["in"], r["out"], r["why"]) for r in got[name]["closed"]] == [(r["code"], r["in"], r["out"], r["why"]) for r in a["closed"]]
+        traded += len(a["closed"]) + len(a["pos"])
+    assert traded > 5
+
+
+def test_account_failure_keeps_signals(world, monkeypatch):
+    snaps, sec = world
+    monkeypatch.setattr(AC, "advance", lambda *a: 1 / 0)
+    msg = run_daily(snaps[:140], sec, snaps[139]["date"] + "T17:00:00")
+    out = json.load(open("docs/data/strategies.json"))
+    assert "模擬倉略過" in msg and out["signals"] is not None and "error" in out["accounts"] and os.path.exists(engine.LIFE)
 
 
 def test_late_run_is_marked_and_not_tracked(world):

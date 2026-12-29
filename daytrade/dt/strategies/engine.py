@@ -3,6 +3,7 @@
 data/strategies/signals/YYYY-MM-DD.json  資料日當天的訊號與生命週期轉換；下一個交易日 09:00 後不再改寫
 data/strategies/lifecycle.json           最新一天的狀態；lifecycle_prev.json 是前一個交易日的，同一天重跑從它重推
 data/strategies/trades.json              已結束的影子交易，只增不刪
+data/strategies/accounts.json           各策略模擬倉（accounts.py）；accounts_prev.json 是前一個交易日的
 data/strategies/ref_prices.json          盤後暫定快照帶到的除權息參考價
 docs/data/strategies.json                strategies.html 用
 """
@@ -13,7 +14,7 @@ from datetime import datetime
 from .. import store
 from ..debug import TZ
 from ..disposal import next_trading_days
-from . import backtest, base, fundamentals, lifecycle
+from . import accounts, backtest, base, fundamentals, lifecycle
 from .panel import MIN_RUN, Panel, is_stock
 from .rules import DESC, NAMES, PICKERS
 from .score import GRADES, WEIGHTS
@@ -21,6 +22,7 @@ from .score import GRADES, WEIGHTS
 DIR = os.path.join("data", "strategies")
 SIG_DIR = os.path.join(DIR, "signals")
 LIFE, LIFE_PREV = os.path.join(DIR, "lifecycle.json"), os.path.join(DIR, "lifecycle_prev.json")
+ACC, ACC_PREV = os.path.join(DIR, "accounts.json"), os.path.join(DIR, "accounts_prev.json")
 TRADES, REFS = os.path.join(DIR, "trades.json"), os.path.join(DIR, "ref_prices.json")
 
 
@@ -79,6 +81,7 @@ def update_lifecycle(p, hits):
             before = {"date": p.dates[T - 1], "stocks": lifecycle.rescale(states, p, T - 1, to_raw=True)}
             if prev != before:
                 _save(LIFE_PREV, before)
+            states = lifecycle.rescale(before["stocks"], p, T - 1, to_raw=False)   # 從存檔值接下去，重跑才會完全一樣
         events = lifecycle.step(p, states, t, hits if t == T else None)
     _save(LIFE, {"date": today, "stocks": lifecycle.rescale(states, p, T, to_raw=True)})
     return states, events
@@ -123,6 +126,20 @@ def track(p):
     if len(done) != n0 and p.snaps[-1].get("inst"):   # 盤後暫定資料（股票較少、沒有法人）只算給畫面看，等官方資料到齊才定案
         _save(TRADES, done)
     return done, live
+
+
+def update_accounts(p, cfg):
+    """推進模擬倉。單獨包起來：這裡出錯不影響訊號與生命週期。"""
+    def sig_of(d):
+        doc = store.load_json(os.path.join(SIG_DIR, d + ".json")) or {}
+        return [] if doc.get("late") else doc.get("signals") or []
+    doc, keep = accounts.advance(p, _read(ACC, None), _read(ACC_PREV, None), sig_of, cfg)
+    if keep:
+        _save(ACC_PREV, keep)
+    _save(ACC, doc)
+    return {"start": doc["start"], "stats": {k: {**accounts.summary(a), "hold": [{"code": c, "name": p.bars[c].name if c in p.bars else c, "in": s["in"], "cost": round(s["cost"]),
+                                                                                  "pct": round((s["units"] * s["last"] / s["cost"] - 1) * 100, 2)} for c, s in a["pos"].items()]}
+                                                  for k, a in doc["accounts"].items()}}
 
 
 def track_grades(done):
@@ -184,6 +201,11 @@ def daily(snaps, cfg=None, out_dir="docs", ext=None, sectors=None, now=None):
                "events": [{**e, "name": p.bars[e["code"]].name} for e in events], "errors": errors}
         _save(path, doc)
     done, live = track(p)
+    try:
+        acc = update_accounts(p, cfg)
+    except Exception as ex:  # noqa: BLE001
+        acc = {"error": f"{ex!r}"[:200]}
+    play = {k: {x: s[x] for x in ("min", "max", "positions", "stages", "capital", "risk")} for k in accounts.GROUP for s in [accounts.settings(cfg, k)]}
     life = _read(LIFE, {"date": None, "stocks": {}})
     stocks = [{"code": c, "name": p.bars[c].name, "sec": p.sectors.get(c, ""), **{k: s.get(k) for k in ("stage", "since", "days", "why", "start", "dd", "fake", "tags", "hist")},
                "gain": round((p.bars[c].c[T] / p.bars[c].k[T] / s["startPx"] - 1) * 100, 1) if p.bars[c].c[T] else None,
@@ -191,8 +213,9 @@ def daily(snaps, cfg=None, out_dir="docs", ext=None, sectors=None, now=None):
               for c, s in life["stocks"].items() if c in p.bars]
     _save(os.path.join(out_dir, "data", "strategies.json"),
           {**{k: v for k, v in doc.items() if k != "events"}, "updated": now.strftime("%Y-%m-%d %H:%M"), "names": NAMES, "desc": DESC, "order": list(PICKERS), "weights": WEIGHTS,
+           "accounts": acc, "play": {**play, "groupName": {k: accounts.GROUP_NAME[g] for k, g in accounts.GROUP.items()}, "advCap": accounts.ADV_CAP},
            "plan": {"atr": base.STOP_ATR, "min": base.STOP_MIN, "max": base.STOP_MAX, "r": base.TARGET_R, "hold": base.MAX_HOLD, "gap": base.ENTRY_GAP},
            "lifecycle": {"date": life["date"], "stages": list(lifecycle.STAGES), "stocks": stocks, "events": doc["events"]},
            "track": {"minN": backtest.MIN_N, "stats": track_stats(done), "grades": track_grades(done), "live": live}})
     n = {k: sum(s["strategy"] == k for s in doc["signals"]) for k in PICKERS}
-    return f"{day}：" + "、".join(f"{NAMES[k]} {v}" for k, v in n.items()) + (f"；錯誤 {doc['errors']}" if doc["errors"] else "")
+    return f"{day}：" + "、".join(f"{NAMES[k]} {v}" for k, v in n.items()) + (f"；錯誤 {doc['errors']}" if doc["errors"] else "") + (f"；模擬倉略過 {acc['error']}" if acc.get("error") else "")
