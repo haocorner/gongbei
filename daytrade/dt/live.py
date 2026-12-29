@@ -30,12 +30,16 @@ import http.client
 import io
 import json
 import os
+import queue
 import re
+import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 from http.cookiejar import CookieJar
 
@@ -101,6 +105,12 @@ def num(x):
         return None
 
 
+def last_trade(m):
+    """收盤後取當天最後一筆真實成交價：沒成交的那一刻 z 是「-」，要往 pz、trade.z 找；今天沒成交回 None。"""
+    tr = m.get("trade") if isinstance(m.get("trade"), dict) else {}
+    return num(m.get("z")) or num(m.get("pz")) or num(tr.get("z"))
+
+
 TRADE_FRESH_SEC = 600   # trade.z 新鮮度守門：成交超過 10 分鐘前就不當即時價觸發（見 parse_msg）
 
 
@@ -139,6 +149,12 @@ def parse_msg(m):
             "h": num(m.get("h")), "l": num(m.get("l")), "v": int(num(m.get("v")) or 0),
             "t": m.get("t", ""), "tlong": m.get("tlong"),
             "book": {"bid": list(zip(bids, bsz)), "ask": list(zip(asks, asz))}}
+
+
+def best(q):
+    """最佳一檔委買（bb）、委賣（ba）價；沒有掛單或市價（0）是 None。"""
+    bk = q.get("book") or {}
+    return {k: bk[side][0][0] or None if bk.get(side) else None for k, side in (("bb", "bid"), ("ba", "ask"))}
 
 
 class Monitor:
@@ -190,10 +206,7 @@ class Monitor:
         hm_ = datetime.fromtimestamp(now_ts, TZ).strftime("%H%M")
         if q.get("o"):
             u.setdefault("bars", {})[hm_] = [z, q.get("v")]      # 1 分 K（只取樣收盤價與累計量，供之後回測）
-        prev, u["prev"] = u.get("prev"), {"v": q["v"], "z": z, "ts": now_ts, "bb": None, "ba": None}
-        bk = q.get("book") or {}
-        u["prev"]["bb"] = bk["bid"][0][0] if bk.get("bid") and bk["bid"][0][0] else None
-        u["prev"]["ba"] = bk["ask"][0][0] if bk.get("ask") and bk["ask"][0][0] else None
+        prev, u["prev"] = u.get("prev"), {"v": q["v"], "z": z, "ts": now_ts, **best(q)}
         mins = self._mins(now_ts)
         if (est or not lc["flow"] or not prev or not prev["v"] or q["v"] <= prev["v"] or mins < lc["flow_start_min"]
                 or mins >= lc["last_entry_min"] or now_ts - prev["ts"] > 150):
@@ -203,8 +216,7 @@ class Monitor:
             return None   # 處置／注意等排除股不發
         dt = max(15.0, now_ts - prev["ts"])
         val = (q["v"] - prev["v"]) * 1000 * z
-        avg = info.get("avgVal")
-        thr = min(lc["flow_max"], max(lc["flow_min"], avg * lc["flow_ratio"])) if avg else lc["big_value"]
+        thr = self._flow_thr(info.get("avgVal"))
         if val < thr * dt / 60:
             return None
         side = self._side(z, {"ba": prev["ba"], "bb": prev["bb"], "z": prev["z"]})
@@ -233,11 +245,7 @@ class Monitor:
         u = self.ustate.setdefault(code, {})
         if q.get("est") and u.get("lz"):
             z = u["lz"]   # 用最近一筆真實成交價判方向（同 flow）
-        bk = q.get("book") or {}
-        prev, u["stk_prev"] = u.get("stk_prev"), {
-            "v": q["v"], "z": z, "ts": now_ts,
-            "bb": bk["bid"][0][0] if bk.get("bid") and bk["bid"][0][0] else None,
-            "ba": bk["ask"][0][0] if bk.get("ask") and bk["ask"][0][0] else None}
+        prev, u["stk_prev"] = u.get("stk_prev"), {"v": q["v"], "z": z, "ts": now_ts, **best(q)}
         mins = self._mins(now_ts)
         if not prev or q["v"] <= prev["v"] or now_ts - prev["ts"] > 150 or mins < 0 or mins >= 270:
             return None
@@ -246,8 +254,7 @@ class Monitor:
             return None
         dt = max(15.0, now_ts - prev["ts"])
         val = (q["v"] - prev["v"]) * 1000 * z
-        avg = info.get("avgVal")
-        thr = min(lc["flow_max"], max(lc["flow_min"], avg * lc["flow_ratio"])) if avg else lc["big_value"]
+        thr = self._flow_thr(info.get("avgVal"))
         # 累計制（2026-12-17）：每輪至少達門檻 4 成才計入，3 輪同方向累計達原門檻才通知；中性輪不歸零
         side = self._side(z, {"ba": prev["ba"], "bb": prev["bb"], "z": prev["z"]}) if val >= thr * 0.25 * dt / 60 else 0  # 2026-12-23 每輪門檻 0.4→0.25
         st = u.setdefault("stk", {"side": 0, "n": 0, "val": 0.0, "sent": 0})
@@ -347,11 +354,7 @@ class Monitor:
             u["pz"] = z
         elif u.get("pz"):
             z = u["pz"]
-        bk = q.get("book") or {}
-        cur = {"v": q["v"], "z": z, "ts": now_ts, "h": q.get("h"), "l": q.get("l"),
-               "bb": bk["bid"][0][0] if bk.get("bid") and bk["bid"][0][0] else None,
-               "ba": bk["ask"][0][0] if bk.get("ask") and bk["ask"][0][0] else None}
-        prev, u["pk"] = u.get("pk"), cur
+        prev, u["pk"] = u.get("pk"), {"v": q["v"], "z": z, "ts": now_ts, "h": q.get("h"), "l": q.get("l"), **best(q)}
         ab = u.setdefault("ab", [])
         if prev and q["v"] > prev["v"] and now_ts - prev["ts"] <= 150:
             ab.append((now_ts, q["v"] - prev["v"], (q["v"] - prev["v"]) * 1000 * z, self._est_side(zq, prev) if est else self._side(z, prev)))
@@ -418,12 +421,8 @@ class Monitor:
             u["obpz"] = z
         elif u.get("obpz"):
             z = u["obpz"]
-        bk = q.get("book") or {}
         mins = self._mins(now_ts)
-        cur = {"v": q["v"], "z": z, "ts": now_ts, "mins": mins,
-               "bb": bk["bid"][0][0] if bk.get("bid") and bk["bid"][0][0] else None,
-               "ba": bk["ask"][0][0] if bk.get("ask") and bk["ask"][0][0] else None}
-        prev, u["ob_prev"] = u.get("ob_prev"), cur
+        prev, u["ob_prev"] = u.get("ob_prev"), {"v": q["v"], "z": z, "ts": now_ts, "mins": mins, **best(q)}
         ob = u.setdefault("ob", {"buy": 0.0, "sell": 0.0, "unk": 0.0, "big": 0.0, "done": False})
         if (prev and prev["mins"] >= 0 and q["v"] > prev["v"] and now_ts - prev["ts"] <= 150
                 and mins <= lc["ob_end_min"] and not ob["done"]):
@@ -444,11 +443,10 @@ class Monitor:
         if info.get("x") or total <= 0 or known < lc.get("ob_known_min", 0.3) * total:
             return None   # 排除股／無量／判得出方向的量太少 → 不觸發
         share = ob["buy"] / known
-        avg = info.get("avgVal")
-        thr = min(lc["flow_max"], max(lc["flow_min"], avg * lc["flow_ratio"])) if avg else lc["big_value"]
+        thr = self._flow_thr(info.get("avgVal"))
         if share < lc["ob_share"] or ob["big"] < thr * lc["ob_big_ratio"]:
             return None
-        if avg and total < avg * lc["ob_vol_ratio"]:
+        if total < (info.get("avgVal") or 0) * lc["ob_vol_ratio"]:
             return None   # 量能不夠大
         pct = (z - y) / y * 100
         name = q.get("name") or info.get("name") or ""
@@ -483,6 +481,11 @@ class Monitor:
         if not avg:
             return lc["big_value"]
         return min(lc[kind + "_max"], max(lc[kind + "_min"], avg * lc[kind + "_ratio"]))
+
+    def _flow_thr(self, avg):
+        """全市場大單門檻（每 60 秒成交值）：依該檔近5日均成交值調整。"""
+        lc = self.lc
+        return min(lc["flow_max"], max(lc["flow_min"], avg * lc["flow_ratio"])) if avg else lc["big_value"]
 
     def _event(self, now_ts, **kv):
         self.events.append({"t": datetime.fromtimestamp(now_ts, TZ).strftime("%H:%M:%S"), **kv})
@@ -735,9 +738,7 @@ class Monitor:
             dv = (q["v"] - st["v"]) * 1000 * z          # 張→股→金額
             st["win"].append((now_ts, dv, 0 if est else self._side(z, st)))
         st["v"], st["z"], st["ts"] = q["v"], z, now_ts
-        bk = q.get("book") or {}
-        st["bb"] = bk["bid"][0][0] if bk.get("bid") and bk["bid"][0][0] else None
-        st["ba"] = bk["ask"][0][0] if bk.get("ask") and bk["ask"][0][0] else None
+        st.update(best(q))
         w = st["win"]
         while w and now_ts - w[0][0] > self.lc["big_window_sec"]:
             w.popleft()
@@ -1036,12 +1037,27 @@ class Monitor:
         return out
 
 
+_IPS = {}   # 主機 → 上次連上的位址
+
+
+def dial(addr, timeout=None, source=None):
+    """建立連線；DNS 查不到時改用上次連上的位址（12/29 盤中 134 次「查不到主機」，但這個網站的位址並沒有變）。憑證仍照主機名稱驗證。"""
+    try:
+        sock = socket.create_connection(addr, timeout, source)
+    except socket.gaierror:
+        if addr[0] not in _IPS:
+            raise
+        return socket.create_connection((_IPS[addr[0]], addr[1]), timeout, source)
+    _IPS[addr[0]] = sock.getpeername()[0]
+    return sock
+
+
 class KeepAlive:
     """重用同一條連線的 GET（帶 cookie）。每個請求都重新查 DNS、握手一次，盤中很容易卡住；12/28 實測同一條連線每批約 0.2 秒，重新連線約 0.9 秒。"""
     IDLE = 18   # 閒置約 20～30 秒對方會自己關掉，超過就先換新的
 
-    def __init__(self):
-        self.jar, self.conn, self.host, self.last = CookieJar(), None, None, 0.0
+    def __init__(self, jar=None):
+        self.jar, self.conn, self.host, self.last = CookieJar() if jar is None else jar, None, None, 0.0
         self.stage = "connect"   # 失敗當下在做什麼：connect＝還沒連上，read＝連上了在等回應
 
     def close(self):
@@ -1057,6 +1073,7 @@ class KeepAlive:
         if self.conn is None:
             self.host = u.netloc
             self.conn = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=timeout)
+            self.conn._create_connection = dial
             self.conn.connect()
         self.stage = "read"
         self.conn.sock.settimeout(timeout)
@@ -1097,13 +1114,17 @@ class Mis:
     API = ["https://mis.twse.com.tw/stock/api/getStockInfo.jsp"]
 
     RETRIES, RETRY_WAIT = 2, (1.5, 3.0)  # 暫時性錯誤（DNS 查不到、連線被斷、逾時、空白回應）隔 1.5／3 秒再試
+    PARALLEL = 3  # 全市場掃描同時最多幾條連線（兩次請求仍至少隔 GAP 秒；總請求數會變多，被拒絕就停掉那一輪）：12/29 有三成多的請求等滿 10 秒才逾時，一條一條等，一輪只問得完四次
     GAP = 2.0   # 兩次請求至少隔幾秒：接連快打時第一次多半失敗（12/28 約 1400 次抓取，推估只有一成多第一次就成功）
 
     def __init__(self, sleep=time.sleep):
         self.op = KeepAlive()
         self.ready, self.notes, self.sleep = False, [], sleep
-        self.last, self.took, self.sent = None, [], 0   # 上次請求結束時間、成功請求各花幾秒、總請求數
+        self.next, self.took, self.sent = 0.0, [], 0   # 下一次最早可以問的時間、成功請求各花幾秒、總請求數
         self.retry_ok, self.retry_kinds = 0, {}  # 靠重試救回的次數；各類暫時性錯誤出現次數
+        self.lock, self.idle = threading.Lock(), queue.LifoQueue()   # 掃描用的連線：None＝主連線（掃描時主迴圈沒在用），優先重用剛用過的
+        for op in [KeepAlive(self.op.jar) for _ in range(self.PARALLEL - 1)] + [None]:
+            self.idle.put(op)
 
     @staticmethod
     def transient(ex):
@@ -1124,51 +1145,61 @@ class Mis:
     # 15 秒（12/24）逾時 345 次、6 秒（12/28）逾時 1557 次，抓到的反而更少：盤中有些回應慢但會來，切太短等於白等再重問一次
     TIMEOUT = 10
 
-    def _get(self, url, timeout=None):
+    def _get(self, url, timeout=None, op=None):
         req = urllib.request.Request(url, headers=UA)
         try:
-            with self.op.open(req, timeout=timeout or self.TIMEOUT) as r:
+            with (op or self.op).open(req, timeout=timeout or self.TIMEOUT) as r:
                 return r.read()
         except urllib.error.HTTPError as ex:  # 讓錯誤訊息帶上網址，除錯才知道哪一個網址壞了
             err = RuntimeError(f"HTTP {ex.code} {url.split('?')[0]}")
             err.code = ex.code
             raise err from None
 
-    def _warm(self):
+    def _warm(self, op=None):
         """先開首頁拿 cookie；首頁網址改過也沒關係，失敗只記錄，不中斷。"""
         for u in self.HOME:
             try:
-                self._get(u)
+                self._get(u, op=op)
                 self.notes.append(f"cookie OK: {u}")
                 break
             except Exception as ex:  # noqa: BLE001
                 self.notes.append(f"cookie 失敗: {redact(ex)[:120]}")
-        self.ready = True
 
     def fetch_once(self, exch):
-        """只問一次、不原地重試（全市場掃描用：失敗的那批排到最後再補）。"""
-        return self.fetch(exch, retries=0)
-
-    def fetch(self, exch, retries=None):
-        retries = self.RETRIES if retries is None else retries
-        if self.last is not None and time.monotonic() - self.last < self.GAP:
-            self.sleep(self.GAP - (time.monotonic() - self.last))
+        """只問一次、不原地重試（全市場掃描用：失敗的那批排到最後再補）。可以同時從 PARALLEL 個執行緒呼叫，各用一條連線。"""
+        op = self.idle.get()
         try:
-            return self._fetch(exch, retries)
+            return self.fetch(exch, 0, op)
         finally:
-            self.last = time.monotonic()
+            self.idle.put(op)
 
-    def _fetch(self, exch, retries):
-        if not self.ready:
-            self._warm()
+    def fetch(self, exch, retries=None, op=None):
+        with self.lock:   # 排隊：跟上一次請求（開始、結束都算）至少隔 GAP 秒
+            now = time.monotonic()
+            at = max(now, self.next)
+            self.next = at + self.GAP
+        if at > now:
+            self.sleep(at - now)
+        try:
+            return self._fetch(exch, self.RETRIES if retries is None else retries, op or self.op)
+        finally:
+            with self.lock:
+                self.next = max(self.next, time.monotonic() + self.GAP)
+
+    def _fetch(self, exch, retries, op):
+        with self.lock:   # 同時掃描時只要一條連線去拿 cookie（大家共用）
+            cold, self.ready = not self.ready, True
+        if cold:
+            self._warm(op)
         q = "?ex_ch=" + urllib.parse.quote("|".join(exch), safe="|_.") + f"&json=1&delay=0&_={int(time.time() * 1000)}"
         last = None
         for base in self.API:
             for i in range(retries + 1):
                 t = time.monotonic()
-                self.sent += 1
+                with self.lock:
+                    self.sent += 1
                 try:
-                    raw = self._get(base + q)
+                    raw = self._get(base + q, op=op)
                     arr = json.loads(raw.decode("utf-8", "replace")).get("msgArray", [])
                     self.took.append(time.monotonic() - t)
                     if i:
@@ -1179,9 +1210,10 @@ class Mis:
                     if not self.transient(ex):
                         break
                     k = self.kind(ex)
-                    if k == "timeout" and getattr(self.op, "stage", None) == "connect":
+                    if k == "timeout" and getattr(op, "stage", None) == "connect":
                         k = "timeout_connect"   # 連都連不上，和連上了但回應太慢分開記
-                    self.retry_kinds[k] = self.retry_kinds.get(k, 0) + 1
+                    with self.lock:
+                        self.retry_kinds[k] = self.retry_kinds.get(k, 0) + 1
                     if i < retries:
                         self.sleep(self.RETRY_WAIT[min(i, len(self.RETRY_WAIT) - 1)])
         raise last
@@ -1254,6 +1286,14 @@ def levels_for(stock, cfg):
           ("S1 第一支撐", round(S1, 2), "down"), ("S2 第二支撐", round(S2, 2), "down"),
           ("P 樞紐（站上）", round(P, 2), "up"), ("P 樞紐（跌破）", round(P, 2), "down")]
     return [{"label": n, "price": v, "dir": d} for n, v, d in lv if v and v > 0]
+
+
+def expand_alert(a, stocks, cfg):
+    """到價提醒的一筆 → 要盯的價位；關鍵價位（kind=levels）展開成多筆，parent 記原本的 id。"""
+    if a.get("kind") != "levels":
+        return [a]
+    return [{"id": f"{a['id']}-{lv['label']}", "parent": a["id"], "code": a["code"], "name": a.get("name", ""), **lv}
+            for lv in levels_for(stocks.get(a["code"]) or {}, cfg)]
 
 
 def read_picks(picks_path="docs/picks.json"):
@@ -2074,12 +2114,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     _al0 = fetch_alerts()
     if _al0:
         for _a in _al0:
-            if _a.get("kind") == "levels":
-                for _lv in levels_for(STOCKS.get(_a["code"]) or {}, cfg):
-                    lc["price_alerts"].append({"id": f"{_a['id']}-{_lv['label']}", "parent": _a["id"],
-                                               "code": _a["code"], "name": _a.get("name", ""), **_lv})
-            else:
-                lc["price_alerts"].append(_a)
+            lc["price_alerts"] += expand_alert(_a, STOCKS, cfg)
             T.setdefault(_a["code"], {"name": _a.get("name", ""), "side": None, "ex": None})
         exch = resolve_ex(T)
         run.note(f"追蹤到價提醒開盤前同步：{len(_al0)} 檔、{len(lc['price_alerts'])} 個價位")
@@ -2257,7 +2292,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
                         if _cat == "daytrade":
                             stats["day_exit"]["sent"] = bool(ok)
             if stats["polls"] % 2 == 1:   # 台指期約每 30 秒抓一次（網站即時圖用）
-                mon.feed_fut(fetch_fut_quote(cfg), ts)
+                mon.feed_fut(fetch_fut_quote({**cfg, "timeout": 10}), ts)   # 預設 30 秒太久，會卡住候選股的停損檢查
             if stats["polls"] % 4 == 3:   # 到價提醒清單約每分鐘同步一次（盤中新增即生效）
                 _al = fetch_alerts()
                 if _al is not None:
@@ -2273,31 +2308,19 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
                         else:
                             _kept.append(_a)
                     lc["price_alerts"] = _kept
-                    _have = {_a.get("id") for _a in lc["price_alerts"]}
-                    _parents = {_a.get("parent") for _a in lc["price_alerts"]}
+                    _have = {_a.get("parent") or _a.get("id") for _a in lc["price_alerts"]}
                     for _a in _al:
-                        if _a.get("kind") == "levels":
-                            if _a["id"] in _parents:
-                                continue
-                            _stk = STOCKS.get(_a["code"]) or {}
-                            _lvs = levels_for(_stk, cfg)
-                            if not _lvs:
-                                continue
-                            for _lv in _lvs:
-                                lc["price_alerts"].append({"id": f"{_a['id']}-{_lv['label']}", "parent": _a["id"],
-                                                           "code": _a["code"], "name": _a.get("name", ""), **_lv})
-                            if _a["code"] not in T:
-                                T[_a["code"]] = {"name": _a.get("name", ""), "side": None, "ex": None}
-                                exch = resolve_ex(T)
-                            _activated.append(_a["code"] + " " + _a.get("name", "") + "（" +
-                                              "、".join(f"{_lv['label']} {_lv['price']:g}" for _lv in _lvs) + "）")
-                        elif _a["id"] not in _have:
-                            lc["price_alerts"].append(_a)
-                            _have.add(_a["id"])
-                            if _a["code"] not in T:
-                                T[_a["code"]] = {"name": _a.get("name", ""), "side": None, "ex": None}
-                                exch = resolve_ex(T)
-                            _activated.append(f"{_a['code']} {_a.get('name', '')} {'突破' if _a['dir'] == 'up' else '跌破'} {_a['price']:g}")
+                        _lvs = [] if _a["id"] in _have else expand_alert(_a, STOCKS, cfg)
+                        if not _lvs:
+                            continue
+                        lc["price_alerts"] += _lvs
+                        _have.add(_a["id"])
+                        if _a["code"] not in T:
+                            T[_a["code"]] = {"name": _a.get("name", ""), "side": None, "ex": None}
+                            exch = resolve_ex(T)
+                        _activated.append(f"{_a['code']} {_a.get('name', '')}" + (
+                            "（" + "、".join(f"{x['label']} {x['price']:g}" for x in _lvs) + "）" if _a.get("kind") == "levels"
+                            else f" {'突破' if _a['dir'] == 'up' else '跌破'} {_a['price']:g}"))
                     if _activated:
                         dc_send(activation_text(_activated), stats, category="watch")
             # 全清單即時股價約每分鐘一輪＋大單打入掃描。用「離上次掃描過了多久」決定，不用輪詢次數：
@@ -2402,44 +2425,56 @@ def new_scan():
 
 def scan_universe(mon, mis, chunks, now_fn, scan, max_failed=5, tries=3):
     """收錄清單掃一輪：回傳（大單打入、盤中選股、大單連買連賣、隔日沖進場）。
-    先把每一批各問一次，失敗的排到最後再補（最多 tries 次、整輪 SCAN_BUDGET 秒）；每輪換一批開頭，時間不夠時不會永遠漏同一群股票。
+    同時最多 mis.PARALLEL 批；先把每一批各問一次，失敗的排到最後再補（最多 tries 次、整輪 SCAN_BUDGET 秒）；每輪換一批開頭，時間不夠時不會永遠漏同一群股票。
     以前失敗就原地重試、連續 3 批失敗整輪放棄，排後面的批次幾乎輪不到（12/28 最後幾批全天只更新約 30 次）。
     對方明確拒絕（401/403/429）就停掉這一輪，不硬敲。單檔資料怪異只略過那一檔。"""
-    flows, ups, stks, ons, streak = [], [], [], [], 0
-    fetch, t0 = getattr(mis, "fetch_once", mis.fetch), now_fn()
+    flows, ups, stks, ons, streak, refused = [], [], [], [], 0, False
+    fetch, width, t0 = getattr(mis, "fetch_once", mis.fetch), getattr(mis, "PARALLEL", 1), now_fn()
     k = scan["rounds"] % len(chunks) if chunks else 0
-    todo = deque((c, 1) for c in chunks[k:] + chunks[:k])
-    missing = len(todo)
-    while todo and streak < max_failed and (now_fn() - t0).total_seconds() < SCAN_BUDGET:
-        chunk, n = todo.popleft()
-        try:
-            _raw, arr = fetch(chunk)
-            if not arr:
-                raise ValueError("空的 msgArray")
-        except Exception as ex:  # noqa: BLE001
-            if getattr(ex, "code", None) in (401, 403, 429):
-                scan["refused"] += 1
+    todo, busy, missing = deque((c, 1) for c in chunks[k:] + chunks[:k]), {}, len(chunks)
+
+    def ask(chunk):
+        _raw, arr = fetch(chunk)
+        if not arr:
+            raise ValueError("空的 msgArray")
+        return now_fn().timestamp(), arr   # 用這一批實際抓到的時間，量的增減才對得上秒數
+
+    with ThreadPoolExecutor(width) as pool:   # 只有抓資料是同時的；算訊號都在這個執行緒，照抓到的順序一批一批來
+        while True:
+            while (todo and len(busy) < width and streak < max_failed and not refused
+                   and (now_fn() - t0).total_seconds() < SCAN_BUDGET):
+                job = todo.popleft()
+                busy[pool.submit(ask, job[0])] = job
+            if not busy:
                 break
-            streak += 1
-            if n < tries:
-                todo.append((chunk, n + 1))
-            continue
-        streak = 0
-        missing -= 1
-        scan["rescued"] += n > 1
-        ts = now_fn().timestamp()   # 用這一批實際抓到的時間，量的增減才對得上秒數
-        scan["seen"].setdefault(chunk[0], []).append(ts)
-        for m in arr:
-            try:
-                q = parse_msg(m)
-                for out, fn in ((flows, mon.flow), (ups, mon.pick), (stks, mon.streak), (ons, mon.overnight_entry)):
-                    f = fn(q, ts)
-                    if f:
-                        out.append(f)
-                mon.seal_track(q, ts)   # 封板追蹤、開盤內外盤：只記錄不推播
-                mon.ob_ratio(q, ts)
-            except Exception:  # noqa: BLE001
-                scan["bad_rows"] += 1
+            for fut in wait(busy, return_when=FIRST_COMPLETED).done:
+                chunk, n = busy.pop(fut)
+                try:
+                    ts, arr = fut.result()
+                except Exception as ex:  # noqa: BLE001
+                    if getattr(ex, "code", None) in (401, 403, 429):
+                        scan["refused"] += 1
+                        refused = True
+                        continue
+                    streak += 1
+                    if n < tries:
+                        todo.append((chunk, n + 1))
+                    continue
+                streak = 0
+                missing -= 1
+                scan["rescued"] += n > 1
+                scan["seen"].setdefault(chunk[0], []).append(ts)
+                for m in arr:
+                    try:
+                        q = parse_msg(m)
+                        for out, fn in ((flows, mon.flow), (ups, mon.pick), (stks, mon.streak), (ons, mon.overnight_entry)):
+                            f = fn(q, ts)
+                            if f:
+                                out.append(f)
+                        mon.seal_track(q, ts)   # 封板追蹤、開盤內外盤：只記錄不推播
+                        mon.ob_ratio(q, ts)
+                    except Exception:  # noqa: BLE001
+                        scan["bad_rows"] += 1
     scan["rounds"] += 1
     scan["chunks"] += len(chunks)
     scan["failed_chunks"] += missing

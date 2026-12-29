@@ -182,6 +182,8 @@ def dc_category(category=None, event=None, text=""):
     if event in _EVENT_CATEGORY:
         return _EVENT_CATEGORY[event]
     t = text or ""
+    if any(k in t for k in ("即時監控啟動", "即時監控結束", "即時監控：", "訊號結果")):
+        return "report"   # 內文會提到「大單」「大額成交」，要先判斷（2026-12-29：啟動／結束一直跑到💥大單訊號）
     if "盤中反彈訊號" in t:
         return "rebound"
     if "隔日沖" in t or "隔夜" in t:
@@ -190,7 +192,7 @@ def dc_category(category=None, event=None, text=""):
         return "big"
     if "到價" in t or "關鍵價位" in t:
         return "watch"
-    if any(k in t for k in ("盤前", "即時監控啟動", "即時監控結束", "即時監控：", "訊號結果", "系統自檢", "除錯")):
+    if any(k in t for k in ("盤前", "系統自檢", "除錯")):
         return "report"
     return "daytrade"
 

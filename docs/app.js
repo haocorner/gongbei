@@ -1348,8 +1348,7 @@ function overnightBox() {
       var s = BY_CODE[r.c];
       c.appendChild(h("div", {class: "sfr", onclick: s ? function () { openDetail(r.c); } : null},
         h("div", {}, h("b", {}, r.c + " " + r.n, dispBadge(s && s.m)), " ", h("span", {class: cls(r.chg)}, r.close + "（" + (r.chg > 0 ? "+" : "") + f2(r.chg) + "%）"), h("span", {class: "small meta"}, "・" + r.val + " 億" +
-          (r.sealQ != null ? "・封板品質 " + r.sealQ + "（影子#" + (r.sealRank || "-") + (r.sealTime ? "・" + r.sealTime + "封" : "") + (r.openCnt ? "・開板" + r.openCnt : "") + "）" : "") +
-          (r.branch && r.branch.warn ? "・⚠️分點集中 " + r.branch.top1 + "% 賣壓" : r.branchNote ? "・分點查不到" : "")))));
+          (r.sealQ != null ? "・封板品質 " + r.sealQ + "（影子#" + (r.sealRank || "-") + (r.sealTime ? "・" + r.sealTime + "封" : "") + (r.openCnt ? "・開板" + r.openCnt : "") + "）" : "")))));
     });
     if (rs.length > 5) c.appendChild(h("details", {}, h("summary", {class: "small meta"}, "另 " + (rs.length - 5) + " 檔"),
       rs.slice(5).map(function (r) { return h("div", {class: "small"}, r.c + " " + r.n + " " + r.close + "（" + (r.chg > 0 ? "+" : "") + f2(r.chg) + "%）"); })));
@@ -3283,7 +3282,7 @@ function corePerfTable() {
         "；低：" + sh.sealLow.n + " 筆" + (sh.sealLow.n ? "・平均 " + fp(sh.sealLow.avgPct) : "") +
         "；每日品質分前5：" + sh.sealTop5.n + " 筆" + (sh.sealTop5.n ? "・平均 " + fp(sh.sealTop5.avgPct) : "") +
         " vs 成交值前5：" + sh.valTop5.n + " 筆・平均 " + fp(sh.valTop5.avgPct) +
-        "。封板時間/開板/量比/實體/周轉/族群合成，只排序對照不擋單，分點查不到不補值，累積 20 日再議。")) : null,
+        "。封板時間/開板/量比/實體/周轉/族群合成，只排序對照不擋單，累積 20 日再議。")) : null,
     sh.research ? h("div", {class: "evcard shadowside"}, h("b", {}, "👻 影子研究（Day-type/ORB/VWAP回踩/斐波回踩/盤中RS）"),
       h("div", {class: "evmeta"}, "近 " + sh.research.days + " 日全市場無濾網取樣近似：ORB突破 " + sh.research.orb.n + " 筆・平均 " + fp(sh.research.orb.avgPct) +
         "；VWAP回踩 " + sh.research.vwapPullback.n + " 筆・平均 " + fp(sh.research.vwapPullback.avgPct) +
@@ -3351,9 +3350,9 @@ function shadowPage() {
   var L = P.ledger || {};
   add("當沖", "影子帳本（截斷/風控擋）", "記錄中",
     "截斷 " + stat(L.truncated) + "；風控擋 " + stat(L.gated), "只對照，不放寬風控");
-  add("隔日沖", "封板品質＋分點集中度", eta((sh.sealHigh || {}).n || 0, 20),
+  add("隔日沖", "封板品質", eta((sh.sealHigh || {}).n || 0, 20),
     "高 " + stat(sh.sealHigh) + "；中 " + stat(sh.sealMid) + "；低 " + stat(sh.sealLow) +
-    "；品質前5 " + stat(sh.sealTop5) + " vs 成交值前5 " + stat(sh.valTop5) + "；分點官方需驗證碼查不到（明標不補值）",
+    "；品質前5 " + stat(sh.sealTop5) + " vs 成交值前5 " + stat(sh.valTop5),
     "n≥20 再議排序");
   add("盤中欄位", "開盤 RVOL／周轉率／K棒品質／族群加分", "待首測（12/28 盤中）",
     "欄位已記錄顯示，績效分組累積中", "滿樣本再議加權");

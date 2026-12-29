@@ -17,23 +17,12 @@ class TestSeal(unittest.TestCase):
         good = seal.seal_quality(vr5=0.5, body=0.9, seal_time="09:40", open_cnt=0, turnover_rate=10, rot_vr=2)
         bad = seal.seal_quality(vr5=2.5, body=0.6, seal_time="13:00", open_cnt=3, turnover_rate=25, rot_vr=0.8)
         assert good >= 80 and bad < 30 and seal.seal_tier(good) == "高"
-        assert seal.seal_quality(vr5=0.5, body=0.9, branch_top1=25) < seal.seal_quality(vr5=0.5, body=0.9)
-
-
-    def test_branch_agg_warn(self):
-        agg = seal.branch_agg([("甲分點", 300, 0), ("乙", 200, 50), ("丙", 500, 400)])
-        assert agg["top1"] == 30.0 and agg["warn"] and agg["topBroker"] == "甲分點"
-        assert seal.branch_agg([]) is None
-        rows = seal.parse_branch_csv("甲分點,300,0\n乙分點,200,50")
-        assert len(rows) == 2
-        assert seal.fetch_branch("3017", get=lambda u: "驗證碼") is None  # 查不到不補值
 
 
     def test_enrich_row_shadow_only(self):
         row = {"c": "3017", "k": "lu", "vr5": 0.95, "body": 0.86, "val": 70.5}
-        overnight._enrich_row(row, {"3017": {"sealTime": "09:40", "openCnt": 0}}, {"3017": None})
-        assert row["sealQ"] >= 65 and row["sealTier"] == "高" and row["branch"] is None
-        assert "查不到" in row["branchNote"]
+        overnight._enrich_row(row, {"3017": {"sealTime": "09:40", "openCnt": 0}})
+        assert row["sealQ"] >= 65 and row["sealTier"] == "高"
 
 
     def test_live_seal_track(self):

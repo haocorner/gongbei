@@ -44,65 +44,50 @@ def _stock(c):
     return len(c) == 4 and c.isdigit() and not c.startswith("00")
 
 
+def flow_row(name, members, shares, win):
+    """一組股票的資金流向列：占比今天 vs 前面各日平均、成交值加權漲跌、漲跌家數、成交值前 3 名（題材與產業排行共用）。"""
+    last = win[-1]["quotes"]
+    prev = shares[:-1]
+    base = sum(prev) / len(prev)
+    chg = {c: (last[c]["close"] / last[c]["prev_close"] - 1) * 100 for c in members if last[c].get("prev_close")}
+
+    def wchg(k):
+        num = den = 0.0
+        old = win[max(0, len(win) - 1 - k)]["quotes"]
+        for c in members:
+            p0 = (old.get(c) or {}).get("close") if k > 1 else last[c].get("prev_close")
+            if p0:
+                num += last[c]["value"] * (last[c]["close"] / p0 - 1) * 100
+                den += last[c]["value"]
+        return round(num / den, 2) if den else None
+    top = sorted(members, key=lambda c: -last[c]["value"])[:3]
+    return {"s": name, "n": len(members), "share": shares[-1], "base": round(base, 2),
+            "d": round(shares[-1] - base, 2), "r": round(shares[-1] / base, 2) if base else None,
+            "chg1": wchg(1), "chg5": wchg(5), "chg20": wchg(len(win) - 1),
+            "up": sum(x > 0 for x in chg.values()), "dn": sum(x < 0 for x in chg.values()),
+            "lu": sum(x >= 9.4 for x in chg.values()), "hist": shares,
+            "top": [[c, last[c].get("name", c), round(chg[c], 2) if c in chg else None,
+                     round(last[c]["value"] / 1e8, 1)] for c in top]}
+
+
 def theme_flow(snaps, themes=None, look=20):
     """題材成交值占比排行：回傳 {date, look, total, rows}，rows 依占比增幅 d 排序。
-
-    每列：題材、檔數、今日成交值（億）、占比%、前 look 日平均占比、增幅（點）、
-    占比倍數、成交值加權漲幅（今日/5日）、漲跌家數、漲停檔數、連續流入天數
-    （占比連續高於前一日）、占比走勢、成交值前 3 名成分股。
-    """
-    themes = themes or THEMES
+    每列見 flow_row，另加今日成交值（億）、連續流入天數（占比連續高於前一日）。"""
     win = snaps[-(look + 1):]
     if len(win) < 6:
         return None
-    tot = []
-    for sn in win:
-        tot.append(sum(q["value"] for c, q in sn["quotes"].items()
-                       if _stock(c) and q.get("value")) or 1.0)
-    last = win[-1]["quotes"]
-    ago = lambda k: win[max(0, len(win) - 1 - k)]["quotes"]  # noqa: E731
-    out = []
-    for name, codes in themes.items():
+    tot = [sum(q["value"] for c, q in sn["quotes"].items() if _stock(c) and q.get("value")) or 1.0 for sn in win]
+    last, out = win[-1]["quotes"], []
+    for name, codes in (themes or THEMES).items():
         members = [c for c in codes if c in last and last[c].get("close") and last[c].get("value")]
         if len(members) < 3:
             continue
-        shares = []
-        for sn, t in zip(win, tot):
-            v = sum((sn["quotes"].get(c) or {}).get("value") or 0.0 for c in codes)
-            shares.append(round(v / t * 100, 2))
-        prev = shares[:-1]
-        base = sum(prev) / len(prev) if prev else 0.0
-        val = sum(last[c]["value"] for c in members)
+        shares = [round(sum((sn["quotes"].get(c) or {}).get("value") or 0.0 for c in codes) / t * 100, 2) for sn, t in zip(win, tot)]
         streak = 0
-        for i in range(len(shares) - 1, 0, -1):
-            if shares[i] > shares[i - 1]:
-                streak += 1
-            else:
-                break
-
-        def wchg(k):
-            num = den = 0.0
-            for c in members:
-                p0 = (ago(k).get(c) or {}).get("close") if k > 1 else last[c].get("prev_close")
-                if p0:
-                    num += last[c]["value"] * (last[c]["close"] / p0 - 1) * 100
-                    den += last[c]["value"]
-            return round(num / den, 2) if den else None
-
-        chg1 = [(last[c]["close"] / last[c]["prev_close"] - 1) * 100
-                for c in members if last[c].get("prev_close")]
-        top = sorted(members, key=lambda c: -last[c]["value"])[:3]
-        out.append({"s": name, "n": len(members), "val": round(val / 1e8, 1),
-                    "share": shares[-1], "base": round(base, 2),
-                    "d": round(shares[-1] - base, 2),
-                    "r": round(shares[-1] / base, 2) if base else None,
-                    "chg1": wchg(1), "chg5": wchg(5),
-                    "up": sum(x > 0 for x in chg1), "dn": sum(x < 0 for x in chg1),
-                    "lu": sum(x >= 9.4 for x in chg1), "streak": streak, "hist": shares,
-                    "top": [[c, last[c].get("name", c),
-                             round((last[c]["close"] / last[c]["prev_close"] - 1) * 100, 2)
-                             if last[c].get("prev_close") else None,
-                             round(last[c]["value"] / 1e8, 1)] for c in top]})
+        while streak < len(shares) - 1 and shares[-1 - streak] > shares[-2 - streak]:
+            streak += 1
+        row = flow_row(name, members, shares, win)
+        del row["chg20"]   # 題材頁沒有顯示
+        out.append({**row, "val": round(sum(last[c]["value"] for c in members) / 1e8, 1), "streak": streak})
     out.sort(key=lambda x: -x["d"])
-    return {"date": win[-1]["date"], "look": len(win) - 1,
-            "total": round(tot[-1] / 1e8), "rows": out}
+    return {"date": win[-1]["date"], "look": len(win) - 1, "total": round(tot[-1] / 1e8), "rows": out}
