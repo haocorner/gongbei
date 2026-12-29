@@ -143,6 +143,11 @@ def build_web(run, cfg, out_dir="docs"):
             st.info("選股績效", f"{pf['days']} 天、{pf['summary']['all']['trades']} 筆進場")
         except Exception as ex:  # noqa: BLE001
             st.warn(f"選股績效產生失敗：{ex!r}"[:300])
+        try:  # 九策略影子（2026-12-29）：只寫自己的檔案；失敗用 info 不用 warn，才不會多發一則「更新有問題」通知
+            from .strategies import engine
+            st.info("九策略影子", engine.daily(snaps, cfg, out_dir, ext["stocks"], sectors))
+        except Exception as ex:  # noqa: BLE001
+            st.info("九策略影子", f"略過：{ex!r}"[:300])
         publish_site(out_dir)
         size = os.path.getsize(os.path.join(out_dir, "data", "stocks.json"))
         st.info("K線資料", f"{len(stocks)} 檔 × {len(ds)} 天（{ds[0]}～{ds[-1]}），stocks.json {size / 1e6:.1f} MB")

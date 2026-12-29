@@ -110,6 +110,7 @@ def fetch_tdcc(run, cfg):
 def fetch_extra(run, cfg):
     """抓全部附加資料並存檔；回傳 {code: {...}} 與各來源資料日期。"""
     per, asof = {}, {}
+    hist_rows = {"revenue": [], "eps": []}
 
     def put(code, **kv):
         code = str(code or "").strip()
@@ -141,6 +142,7 @@ def fetch_extra(run, cfg):
         asof["daytrade"] = asof.get("daytrade") or _date_of(rows)
     for key, al in SOURCES["revenue"]:
         rows = _rows(run, cfg, key, al)
+        hist_rows["revenue"] += rows or []
         for r in rows or []:
             rev = num(r.get("rev"))
             put(r["code"], rev=round(rev / 1e5, 2) if rev else None, revMoM=_f(r.get("mom")), revYoY=_f(r.get("yoy")),
@@ -150,6 +152,7 @@ def fetch_extra(run, cfg):
             asof["revenue"] = f"{int(str(ym)[:-2]) + 1911}-{str(ym)[-2:]}"
     for key, al in SOURCES["eps"]:
         rows = _rows(run, cfg, key, al)
+        hist_rows["eps"] += rows or []
         for r in rows or []:
             put(r["code"], eps=_f(r.get("eps")))
         r0 = next((r for r in rows or [] if r.get("y")), None)
@@ -163,6 +166,12 @@ def fetch_extra(run, cfg):
             par = float(m.group(1)) if m and float(m.group(1)) > 0 else 10.0
             # 股本（億元）與發行張數（算週轉率用；實收資本額含特別股，週轉率會略為低估）
             put(r["code"], cap=round(cap / 1e8, 2) if cap else None, sh=round(cap / par / 1000) if cap else None)
+    try:  # 營收、EPS 歷史（2026-12-29）：另存每期看到的數字，不影響 extra.json
+        from .strategies import fundamentals
+        for kind, rows in hist_rows.items():
+            fundamentals.record(kind, rows, datetime.now(TZ).strftime("%Y-%m-%d"))
+    except Exception as ex:  # noqa: BLE001
+        run.note(f"營收／EPS 歷史略過：{ex!r}"[:300])
     td = fetch_tdcc(run, cfg)
     if td:
         hist = _load(TDCC_PATH, {"weeks": []})
