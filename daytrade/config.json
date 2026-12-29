@@ -282,5 +282,16 @@
     "pat_flat_pos": 0.55,
     "pat_fake_pos": 0.5,
     "turnover_min_tpex": 50000000
+  },
+  "strategies": {
+    "accumulate": true,
+    "pullback": true,
+    "breakout": true,
+    "strength": true,
+    "inst": true,
+    "rotation": true,
+    "growth": true,
+    "reversal": true,
+    "lifecycle": true
   }
 }

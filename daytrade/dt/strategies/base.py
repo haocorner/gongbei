@@ -2,10 +2,12 @@
 
 訊號：第 T 日收盤後產生 → T+1 開盤進場。
   {"date", "code", "name", "sec", "strategy", "kind", "close", "entryMax", "stop", "target", "level", "regime", "facts"}
+  另有 score／grade／full／parts：策略評分（score.py），只供顯示與記錄。
   價格都是訊號當天的原始價；level 是該策略的失效參考價（只顯示，不參與統一出場）。
 統一出場（2026-12-29 定，回測前固定）：停損＝收盤 − 2×ATR14（限制在 4%～10%）、目標＝收盤 + 2 倍停損距離、
   最多抱 20 個交易日；T+1 開盤高於收盤 3%（entryMax）、開盤就漲停、或開盤已跌破停損 → 不進場。
 """
+from . import score
 from .rules import FUNCS, PICKERS, Ctx, atr
 
 ENTRY_GAP = 0.03
@@ -38,7 +40,14 @@ def scan(p, t, fund=None, only=None, errors=None):
             for c in p.pool(t):
                 hit = FUNCS[s](p, c, t, ctx)
                 if hit:
-                    out.append(make_signal(p, c, t, s, hit))
+                    sig = make_signal(p, c, t, s, hit)
+                    try:                       # 評分壞掉不能弄丟訊號
+                        sig.update(score.rate(p, c, t, s, ctx))
+                    except Exception as ex:  # noqa: BLE001
+                        if errors is None:
+                            raise
+                        errors.append(f"{s} {c} 評分: {ex!r}"[:200])
+                    out.append(sig)
         except Exception as ex:  # noqa: BLE001  影子策略不能互相拖累
             if errors is None:
                 raise
