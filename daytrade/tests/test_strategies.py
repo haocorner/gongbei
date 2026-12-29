@@ -9,7 +9,7 @@ import pytest
 
 from dt import regime
 from dt.debug import TZ, Run
-from dt.strategies import backtest as BT, base, engine, fundamentals as FD, lifecycle as LC, rules as R
+from dt.strategies import backtest as BT, base, engine, fundamentals as FD, lifecycle as LC, rules as R, score as SC
 from dt.strategies.panel import Panel
 
 
@@ -428,6 +428,61 @@ def test_fetch_extra_records_history_without_changing_output(tmp_path, monkeypat
     assert outs[0] == outs[1] and sorted(os.listdir(FD.DIR)) == ["eps-2026Q3.json", "revenue-2026-11.json"]
 
 
+# ---------- 評分 ----------
+def test_weights_and_grades():
+    assert set(SC.WEIGHTS) == set(R.PICKERS) and all(sum(w.values()) == 100 for w in SC.WEIGHTS.values())
+    assert [SC.grade(x) for x in (100, 85, 84, 75, 74, 65, 64, 0, None)] == ["A", "A", "B", "B", "C", "C", "D", "D", None]
+    assert SC.ramp(5, 0, 10) == 0.5 and SC.ramp(0.05, 0.05, 0) == 0 and SC.ramp(-1, 0.05, 0) == 1 and SC.ramp(None, 0, 1) is None
+
+
+def test_missing_data_is_completeness_not_points(monkeypatch):
+    monkeypatch.setitem(SC.WEIGHTS, "breakout", {"甲": 50, "乙": 30, "丙": 20})
+    got = lambda x: (monkeypatch.setattr(SC, "parts", lambda *a: x), SC.rate(None, "1", 0, "breakout", None))[1]
+    assert got({"甲": 0.5, "乙": 0.5, "丙": 0.5})["score"] == 50
+    r = got({"甲": 0.5, "乙": 0.5, "丙": None})
+    assert r["score"] == 50 and r["full"] == 80 and r["parts"]["丙"] is None              # 缺資料不加分也不扣分
+    r = got({"甲": 1.0, "乙": None, "丙": None})
+    assert r["score"] is None and r["grade"] is None and r["full"] == 50                   # 資料太少不評分
+
+
+def test_score_uses_growth_only_when_known():
+    s = {"1111": quiet_series()}
+    p = Panel(make(s, lambda c, i: (1e5, 0)))
+    t = p.T - 1
+    a = SC.rate(p, "1111", t, "accumulate", R.Ctx(p, t, None, only=["accumulate"]))
+    b = SC.rate(p, "1111", t, "accumulate", R.Ctx(p, t, {"1111": {"yoy": 30.0}}, only=["accumulate"]))
+    assert a["full"] == 90 and a["parts"]["基本面"] is None and b["full"] == 100 and b["parts"]["基本面"] == 10
+
+
+def test_every_strategy_scores_and_score_never_filters(monkeypatch):
+    snaps, sec, tai = noisy()
+    p = Panel(snaps, sec, tai)
+    strip = lambda xs: [{k: v for k, v in s.items() if k not in ("score", "grade", "full", "parts")} for s in xs]
+    a = [s for t in range(66, p.T) for s in base.scan(p, t)]
+    for s in a:
+        assert set(s["parts"]) == set(SC.WEIGHTS[s["strategy"]]) and 0 <= s["score"] <= 100 and s["grade"] == SC.grade(s["score"])
+    assert len({s["strategy"] for s in a}) >= 5
+    monkeypatch.setattr(SC, "rate", lambda *x: 1 / 0)                                       # 評分整個壞掉，訊號一筆都不少
+    errs = []
+    assert strip(a) == strip([s for t in range(66, p.T) for s in base.scan(p, t, errors=errs)]) and errs
+
+
+def test_grade_comparison_needs_samples():
+    mk = lambda n, x, g, s: [{"t": i, "x_h10": x + (i % 3 - 1) * 0.1, "h10": x, "grade": g, "score": s} for i in range(n)]
+    few = BT.by_grade(mk(29, 5, "A", 90) + mk(60, 0, "D", 50))
+    assert few["aVsRest"]["verdict"] == "資料不足" and few["count"] == {"A": 29, "B": 0, "C": 0, "D": 60}
+    assert BT.by_grade(mk(60, 5, "A", 90) + mk(60, 0, "D", 50))["aVsRest"]["verdict"] == "較好"
+    assert BT.by_grade(mk(60, 0, "A", 90) + mk(60, 0, "D", 50))["aVsRest"]["verdict"] == "看不出差別"
+
+
+def test_advice_follows_fixed_criteria():
+    f = {"h10": {"n": 90, "ok": True, "net": 1.0, "excess": 2.0, "se": 0.5}}
+    get = lambda v: BT.advice("breakout", {"n": 90, "verdict": v, "fixed": f})[0]
+    assert get("贏對照組") == "適合留" and get("輸對照組") == "建議停用"
+    assert {get(v) for v in ("看不出差別", "資料不足", "贏對照組，但扣成本仍虧", "整體較好，但前後段不一致或資料不足")} == {"再觀察"}
+    assert BT.advice("growth", {})[0] == BT.advice("lifecycle", {})[0] == "再觀察"
+
+
 # ---------- 每日紀錄 ----------
 def run_daily(snaps, sec, day_time):
     return engine.daily(snaps, {}, "docs", {}, sec, now=datetime.fromisoformat(day_time).replace(tzinfo=TZ))
@@ -473,6 +528,29 @@ def test_daily_matches_full_history_and_keeps_trades(world):
         assert all(now.get(k) == v for k, v in old.items())
         old = now
     assert old
+
+
+def test_switch_off_one_keeps_others_and_records(world):
+    snaps, sec = world
+    run = lambda i, sw: engine.daily(snaps[i - 129:i + 1], {"strategies": sw}, "docs", {}, sec, now=datetime.fromisoformat(snaps[i]["date"] + "T17:00:00").replace(tzinfo=TZ))
+    sig = lambda i: json.load(open(os.path.join(engine.SIG_DIR, snaps[i]["date"] + ".json")))["signals"]
+    for i in range(130, 145):
+        run(i, {})
+    base_sig, life = sig(144), open(engine.LIFE).read()
+    off = base_sig[0]["strategy"]
+    done = json.load(open(engine.TRADES))
+    run(144, {off: False, "lifecycle": False})
+    assert sig(144) == [s for s in base_sig if s["strategy"] != off]                        # 其他策略一筆不差
+    assert open(engine.LIFE).read() == life and sig(140) and json.load(open(engine.TRADES)) == done
+    for i in range(145, 150):
+        run(i, {off: False, "lifecycle": False})
+    now = json.load(open(engine.TRADES))
+    assert all(now[k] == v for k, v in done.items())                                        # 舊紀錄都在
+    assert open(engine.LIFE).read() == life
+    run(149, {})                                                                            # 再打開：中間幾天補推回來
+    assert json.load(open(engine.LIFE))["date"] == snaps[149]["date"]
+    cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json"), encoding="utf-8"))
+    assert cfg["strategies"] == {k: True for k in R.NAMES}
 
 
 def test_late_run_is_marked_and_not_tracked(world):

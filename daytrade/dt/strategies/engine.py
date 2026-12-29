@@ -16,6 +16,7 @@ from ..disposal import next_trading_days
 from . import backtest, base, fundamentals, lifecycle
 from .panel import MIN_RUN, Panel, is_stock
 from .rules import DESC, NAMES, PICKERS
+from .score import GRADES, WEIGHTS
 
 DIR = os.path.join("data", "strategies")
 SIG_DIR = os.path.join(DIR, "signals")
@@ -110,7 +111,7 @@ def track(p):
             c = ctrl.setdefault(t, None) or backtest.control(p, t)
             ctrl[t] = c
             m = f"h{backtest.MAIN}"
-            row = {"name": s["name"], "kind": s["kind"], "regime": s.get("regime"), "in": p.dates[r["e"]], "px": round(b.o[r["e"]] / b.k[r["e"]], 2),
+            row = {"name": s["name"], "kind": s["kind"], "regime": s.get("regime"), "score": s.get("score"), "grade": s.get("grade"), "in": p.dates[r["e"]], "px": round(b.o[r["e"]] / b.k[r["e"]], 2),
                    "status": r["status"], "why": r["why"], "plan": round(r["plan"], 2), "out": p.dates[r["x"]] if r["status"] == "closed" else None,
                    "h10": None if r[m] is None else round(r[m], 2), "x10": None if r[m] is None or c[m] is None else round(r[m] - c[m], 2)}
             if r["status"] == "closed" and r[m] is not None:
@@ -124,6 +125,17 @@ def track(p):
     return done, live
 
 
+def track_grades(done):
+    """上線後各級的影子績效（八個策略合計）。"""
+    out = {}
+    for g, _ in GRADES:
+        xs = [r for r in done.values() if r.get("grade") == g and r.get("x10") is not None]
+        ok = len(xs) >= backtest.MIN_N
+        out[g] = {"n": len(xs), "ok": ok, "net": round(sum(r["h10"] for r in xs) / len(xs), 2) if ok else None,
+                  "excess": round(sum(r["x10"] for r in xs) / len(xs), 2) if ok else None}
+    return out
+
+
 def track_stats(done):
     out = {}
     for s in PICKERS:
@@ -134,6 +146,12 @@ def track_stats(done):
                   "excess": round(sum(r["x10"] for r in xs) / len(xs), 2) if ok else None,
                   "plan": round(sum(r["plan"] for r in rows) / len(rows), 2) if ok else None}
     return out
+
+
+def enabled(cfg):
+    """config.json 的 strategies：{策略: true/false}，沒寫的當開啟。關掉只是不再產生新訊號，舊紀錄與進行中的影子交易照留照算。"""
+    sw = (cfg or {}).get("strategies") or {}
+    return [k for k in NAMES if sw.get(k, True)]
 
 
 def daily(snaps, cfg=None, out_dir="docs", ext=None, sectors=None, now=None):
@@ -150,18 +168,19 @@ def daily(snaps, cfg=None, out_dir="docs", ext=None, sectors=None, now=None):
     if old and closed:                         # 下一個交易日已開盤：訊號定案，不再改
         doc = old
     else:
+        on = enabled(cfg)
         pe = {c: e.get("pe") for c, e in (ext or {}).items()}
         errors = []
-        sig = base.scan(p, T, fundamentals.known(now.strftime("%Y-%m-%d"), pe), errors=errors)
+        sig = base.scan(p, T, fundamentals.known(now.strftime("%Y-%m-%d"), pe), only=on, errors=errors)
         hits = {}
         for s in sig:
             e = (ext or {}).get(s["code"]) or {}
             s["aux"] = {k: e[k] for k in ("bigChg", "mgChg") if e.get(k) is not None}   # 大戶、融資只附註，不參與判斷
             hits.setdefault(s["code"], []).append(s["strategy"])
-        _, events = update_lifecycle(p, hits)
+        events = update_lifecycle(p, hits)[1] if "lifecycle" in on else []
         doc = {"date": day, "generatedAt": now.isoformat(timespec="seconds"), "late": closed,
                "provisional": bool((snaps[-1].get("meta") or {}).get("provisional")), "inst": bool(snaps[-1].get("inst")),
-               "regime": p.regime(T), "pool": len(p.pool(T)), "signals": sig,
+               "on": on, "regime": p.regime(T), "pool": len(p.pool(T)), "signals": sig,
                "events": [{**e, "name": p.bars[e["code"]].name} for e in events], "errors": errors}
         _save(path, doc)
     done, live = track(p)
@@ -171,9 +190,9 @@ def daily(snaps, cfg=None, out_dir="docs", ext=None, sectors=None, now=None):
                "peak": round((s["hi"] / s["startPx"] - 1) * 100, 1)}
               for c, s in life["stocks"].items() if c in p.bars]
     _save(os.path.join(out_dir, "data", "strategies.json"),
-          {**{k: v for k, v in doc.items() if k != "events"}, "updated": now.strftime("%Y-%m-%d %H:%M"), "names": NAMES, "desc": DESC, "order": list(PICKERS),
+          {**{k: v for k, v in doc.items() if k != "events"}, "updated": now.strftime("%Y-%m-%d %H:%M"), "names": NAMES, "desc": DESC, "order": list(PICKERS), "weights": WEIGHTS,
            "plan": {"atr": base.STOP_ATR, "min": base.STOP_MIN, "max": base.STOP_MAX, "r": base.TARGET_R, "hold": base.MAX_HOLD, "gap": base.ENTRY_GAP},
            "lifecycle": {"date": life["date"], "stages": list(lifecycle.STAGES), "stocks": stocks, "events": doc["events"]},
-           "track": {"minN": backtest.MIN_N, "stats": track_stats(done), "live": live}})
+           "track": {"minN": backtest.MIN_N, "stats": track_stats(done), "grades": track_grades(done), "live": live}})
     n = {k: sum(s["strategy"] == k for s in doc["signals"]) for k in PICKERS}
     return f"{day}：" + "、".join(f"{NAMES[k]} {v}" for k, v in n.items()) + (f"；錯誤 {doc['errors']}" if doc["errors"] else "")

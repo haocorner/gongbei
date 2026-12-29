@@ -7,6 +7,7 @@
 同一天碰到停損和目標先算停損；跳空跌破停損用開盤價出；整天鎖跌停賣不掉就延到下一天。成本沿用 swingtrack.COST（來回 0.571%）。
 同一策略同一檔，前一筆還沒結束不重複進場。
 對照組：同一天股票池裡的每一檔都用同樣的進出場規則買，取平均；「贏對照組」＝每筆減掉同一天的平均。
+分級（score.py）：A 級跟同策略其他級比、分數高的一半跟低的一半比，差距超過 2 倍標準誤才算有差，兩邊都要 30 筆以上。
 主要判準（跑之前就定）：固定抱 10 天的贏對照組幅度；30 筆以上、超過 2 倍標準誤（同一段時間的交易視為一群）、前後兩段同方向才算有差。
 """
 import argparse
@@ -17,7 +18,7 @@ import os
 from .. import store
 from ..perf import stats
 from ..swingtrack import COST
-from . import base, lifecycle
+from . import base, lifecycle, score
 from .panel import Panel, mean
 from .rules import DESC, NAMES, PICKERS
 
@@ -116,9 +117,9 @@ def collect(p, start=None, log=None):
         for s in sig:
             hits.setdefault(s["code"], []).append(s["strategy"])
         ev = lifecycle.step(p, states, t, hits)
-        cand = [(s["strategy"], s["code"], s["kind"], s["level"]) for s in sig] + \
-               [("lifecycle", e["code"], e["to"], None) for e in ev if e["to"]]
-        for name, code, kind, level in cand:
+        cand = [(s["strategy"], s["code"], s["kind"], s["level"], s["score"], s["grade"]) for s in sig] + \
+               [("lifecycle", e["code"], e["to"], None, None, None) for e in ev if e["to"]]
+        for name, code, kind, level, sc, gr in cand:
             b, key = p.bars[code], (name, code, kind if name == "lifecycle" else None)
             if busy.get(key, -1) >= t:
                 continue
@@ -129,7 +130,7 @@ def collect(p, start=None, log=None):
                 continue
             busy[key] = max(r["x"], t + MAIN)
             first.setdefault(name, t)
-            row = {"t": t, "date": p.dates[t], "code": code, "name": b.name, "kind": kind, "regime": p.regime(t), **r}
+            row = {"t": t, "date": p.dates[t], "code": code, "name": b.name, "kind": kind, "regime": p.regime(t), "score": sc, "grade": gr, **r}
             for k in ("plan", *(f"h{h}" for h in HORIZONS)):
                 ok = r[k] is not None and ctrl[t][k] is not None and (k != "plan" or r["status"] == "closed")
                 row["x_" + k] = r[k] - ctrl[t][k] if ok else None
@@ -223,10 +224,68 @@ def summarize(p, rows, mid):
             "top5share": top_share(done, k)}
 
 
+def versus(a, z):
+    """兩組「贏對照組」平均的差：{diff, se, verdict}。標準誤把同一段時間的交易視為一群。"""
+    k = f"x_h{MAIN}"
+    a, z = [r for r in a if r.get(k) is not None], [r for r in z if r.get(k) is not None]
+    out = {"na": len(a), "nz": len(z), "diff": None, "se": None, "verdict": "資料不足"}
+    if min(len(a), len(z)) < MIN_N:
+        return out
+    ma, mz, g = mean([r[k] for r in a]), mean([r[k] for r in z]), {}
+    for rs, m, sign in ((a, ma, 1), (z, mz, -1)):
+        for r in rs:
+            g[r["t"] // MAIN] = g.get(r["t"] // MAIN, 0.0) + sign * (r[k] - m) / len(rs)
+    if len(g) < 3:
+        return out
+    se, d = math.sqrt(len(g) / (len(g) - 1) * sum(x * x for x in g.values())), ma - mz
+    return {**out, "diff": round(d, 2), "se": round(se, 2), "verdict": "較好" if d > 2 * se else "較差" if d < -2 * se else "看不出差別"}
+
+
+def by_grade(rows):
+    """依策略分級分組。高低半用該策略自己的分數中位數切。"""
+    v = [r for r in rows if r.get("score") is not None]
+    if not v:
+        return None
+    mid = sorted(r["score"] for r in v)[len(v) // 2]
+    return {"cells": {g: cell([r for r in v if r["grade"] == g]) for g, _ in score.GRADES},
+            "count": {g: sum(r["grade"] == g for r in v) for g, _ in score.GRADES},
+            "aVsRest": versus([r for r in v if r["grade"] == "A"], [r for r in v if r["grade"] != "A"]),
+            "median": mid, "highVsLow": versus([r for r in v if r["score"] >= mid], [r for r in v if r["score"] < mid])}
+
+
 def top_share(rows, k):
     """最賺 5 筆拿掉後的平均（檢查是不是靠少數幾筆撐起來）。"""
     v = sorted((r[k] for r in rows), reverse=True)
     return round(mean(v[5:]), 2) if len(v) >= MIN_N else None
+
+
+def advice(name, x):
+    """留不留的建議，只由跑之前就定好的判準換算：贏對照組而且扣成本賺錢 → 適合留；輸對照組 → 建議停用；其他都再觀察。決定權在使用者。"""
+    if name == "growth":
+        return "再觀察", "以前沒有存每期營收和 EPS，還不能回測，先累積資料"
+    if name == "lifecycle":
+        v = [k["verdict"] for k in x.get("kinds", {}).values()]
+        same = v and all(k == "看不出差別" for k in v)
+        return "再觀察", "它是追蹤工具，不是選股；" + ("進入任何一個階段後的表現都和對照組看不出差別" if same else "各階段的判讀不一致，見下表")
+    f = x["fixed"][f"h{MAIN}"]
+    if x["verdict"] == "資料不足":
+        return "再觀察", f"只有 {x['n']} 筆，樣本不夠"
+    num = f"抱 {MAIN} 天平均比對照組 {f['excess']:+.2f}%，扣成本後每筆 {f['net']:+.2f}%"
+    if x["verdict"] == "贏對照組":
+        return "適合留", num
+    if x["verdict"] == "輸對照組":
+        return "建議停用", num
+    if x["verdict"].startswith("贏"):
+        return "再觀察", num + "：選得比平均好，但還是虧"
+    if x["verdict"].startswith("整體較好"):
+        return "再觀察", num + "，但前後兩段不一致"
+    return "再觀察", num + f"；差距沒有超過誤差範圍（±{2 * f['se']:.2f}%）"
+
+
+def pooled(rows):
+    """所有策略合起來看 A 級有沒有比較好；分數高低半不合併（各策略的分數不能互比）。"""
+    x = by_grade([r for k in PICKERS for r in rows[k]])
+    return x and {k: x[k] for k in ("cells", "count", "aVsRest")}
 
 
 def report(p, start=None, log=None):
@@ -245,6 +304,8 @@ def report(p, start=None, log=None):
         if name == "breakout":
             f = [r for r in rs if r.get("fake")]
             out[name]["fake"] = {"n": len(f), "of": len(rs), "fake": cell(f), "held": cell([r for r in rs if not r.get("fake")])}
+        if name != "lifecycle":
+            out[name]["grades"] = by_grade(rs)
         kinds = sorted({r["kind"] for r in rs})
         if name == "lifecycle":
             kinds = [k for k in lifecycle.STAGES if k in kinds]
@@ -252,13 +313,15 @@ def report(p, start=None, log=None):
             out[name]["kinds"] = {k: summarize(p, [r for r in rs if r["kind"] == k], mid) for k in kinds}
         if name == "lifecycle":     # 五個階段合在一起沒有意義，只看各階段
             out[name]["verdict"] = "看各階段"
+    for name in NAMES:
+        out[name]["advice"], out[name]["reason"] = advice(name, out[name])
     cs = [c for t, c in ctrl.items()]
     avg = lambda k: round(mean([c[k] for c in cs if c[k] is not None]), 2)
     return {"generated": None, "from": p.dates[ts[0]], "to": p.dates[p.T - 1], "days": p.T, "instFrom": next((d for d, s in zip(p.dates, p.snaps) if s.get("inst")), None),
             "cost": COST, "main": MAIN, "minN": MIN_N, "minCell": MIN_CELL, "names": NAMES, "desc": DESC,
             "control": {"stocks": round(mean([c["n"] for c in cs])), "plan": avg("plan"), **{f"h{h}": avg(f"h{h}") for h in HORIZONS}},
             "regimeDays": {g: sum(p.regime(t) == g for t in ts) for g in REGIMES},
-            "strategies": out}, rows
+            "weights": score.WEIGHTS, "gradeAll": pooled(rows), "strategies": out}, rows
 
 
 def _c(c, x="excess"):
@@ -293,6 +356,18 @@ def markdown(r):
     if s["breakout"].get("fake"):
         f = s["breakout"]["fake"]
         L += ["", f"箱型突破後 {lifecycle.FAKE_DAYS} 天內跌回箱頂下（假突破）：{f['n']}／{f['of']} 筆，抱 10 天淨報酬 {_c(f['fake'], 'net')}；守住的 {_c(f['held'], 'net')}。這是事後才知道的分組，不能拿來選股。"]
+    L += ["", "## 要留哪些（建議）", "", "只用上面跑之前就定好的判準換算：贏對照組而且扣成本賺錢才算「適合留」，輸對照組才「建議停用」。要不要留由使用者決定，開關在 `config.json` 的 `strategies`。", "",
+          "| 策略 | 建議 | 原因 |", "|---|---|---|"] + [f"| {NAMES[k]} | {s[k]['advice']} | {s[k]['reason']} |" for k in NAMES]
+    gs = [(NAMES[k], s[k]["grades"]) for k in PICKERS if s[k].get("grades")]
+    vs = lambda x: x["verdict"] + (f"（{x['na']}：{x['nz']}）" if x["diff"] is None else f" {x['diff']:+.2f}%，標準誤 {x['se']}（{x['na']}：{x['nz']}）")
+    L += ["", "## 策略評分分級（抱 10 天，贏對照組）", "",
+          "每個策略各自 100 分：A 85 以上、B 75～84、C 65～74、D 未滿 65。跟首頁候選的 A／B／C 分級是兩套。權重還沒驗證，跑這張表之前就定好，跑完沒有調整。", "",
+          "| 策略 | A | B | C | D | A 比其他級 | 分數高的一半比低的一半 |", "|---|---:|---:|---:|---:|---|---|"]
+    L += [f"| {n} | " + " | ".join(_c(x["cells"][g]) for g in "ABCD") + f" | {vs(x['aVsRest'])} | {vs(x['highVsLow'])} |" for n, x in gs]
+    if r["gradeAll"]:
+        L.append("| 八個策略合計 | " + " | ".join(_c(r["gradeAll"]["cells"][g]) for g in "ABCD") + f" | {vs(r['gradeAll']['aVsRest'])} | 各策略分數不能互比 |")
+    L += ["", "權重：", ""] + [f"- **{NAMES[k]}**：" + "、".join(f"{a} {b}" for a, b in w.items()) for k, w in r["weights"].items()]
+    L += ["- **生命週期**：是狀態不是強弱，不評分。"]
     L += ["", "## 沒買到的訊號", ""] + [f"- {NAMES[k]}：" + "、".join(f"{a} {b}" for a, b in sorted(v['miss'].items())) for k, v in s.items() if v.get("miss")]
     L += ["", "## 規則", ""] + [f"- **{NAMES[k]}**：{DESC[k]}。" for k in NAMES]
     L += ["", "## 限制", "",
@@ -301,6 +376,7 @@ def markdown(r):
           "- 成交量含盤後鉅額的日子（均價落在當天高低點外），量改用前 20 日中位數；均價沒有超出高低點的鉅額認不出來。",
           "- 第一次跑完後改過兩處，都是修錯不是調門檻：潛伏的失敗價原本比進入條件還緊，隔天就會誤判衰退；鉅額交易被當成爆量。改前改後的判讀相同。",
           "- 產業分類用現在的版本；處置、全額交割股沒有歷史名單，沒有排除。已下市的股票在快照裡，仍會計入。",
+          "- 評分裡的營收只用現在起存下來的，回測分數不含基本面；法人資料 6 月才有，之前的分數用其他項目換算。",
           f"- 營收獲利成長：{s['growth']['note']}。", ""]
     return "\n".join(L)
 
