@@ -56,34 +56,21 @@ if sys.argv[2] == "market":
         time.sleep(3)
     print({k: len(v) for k, v in out.items()}); dump("market", out); sys.exit()
 
-a, b, label = sys.argv[2:5]; only_inst = len(sys.argv) > 5
-days = sorted(d for d in index("TWSE", a, b) if a <= d <= b); print("交易日", len(days), days[:1], days[-1:]); out = {}
-
-
-def one(d):
-    x = out.setdefault(d, {"q": {}, "i": {}}); dd = date.fromisoformat(d)
-    if not only_inst:
-        for mk, c in (("twse", "T"), ("tpex", "O")):
-            if any(v[0] == c for v in x["q"].values()): continue
-            try:
-                for code, q in S.fetch_by_date(run, cfg, mk, dd).items():
-                    x["q"][code] = [c] + [q.get(k) for k in ("open", "high", "low", "close", "change", "volume", "value")]
-            except Exception as e: print("q", d, mk, e)
-    for tag, fn in (("T", S.fetch_inst_twse_by_date), ("O", S.fetch_inst_tpex_by_date)):
-        if tag in x.get("done", ""): continue
-        try:
-            for code, v in fn(run, cfg, d).items():
-                if len(code) == 4 and code[0] != "0": x["i"][code] = [v["foreign"], v["trust"]]
-            x["done"] = x.get("done", "") + tag
-        except Exception as e: print("i", d, tag, e)
-
-
-def ok(d):
-    x = out.get(d, {}); return "T" in x.get("done", "") and "O" in x.get("done", "") and (only_inst or {v[0] for v in x["q"].values()} == {"T", "O"})
-
-
-for d in days: one(d)
-for k in range(2):
-    miss = [d for d in days if not ok(d)]
-    if miss: print("補抓", len(miss)); time.sleep(60); [one(d) for d in miss]
-print("缺", [d for d in days if not ok(d)]); dump(label, out)
+a, b, label, mkt = sys.argv[2:6]; only_inst = len(sys.argv) > 6      # mkt：T 上市／O 櫃買，分開抓，一邊掛掉不影響另一邊
+name = f"{label}-{mkt}"; path = os.path.join(OUT, name + ".json.gz")
+out = json.load(gzip.open(path)) if os.path.exists(path) else {}       # 接著上次的進度
+twse = json.load(gzip.open(os.path.join(OUT, "market.json.gz")))["twse"]; days = [d for d in sorted(twse) if a <= d <= b]
+KEYS = ("open", "high", "low", "close", "change", "volume", "value"); bad = 0; t0 = time.time()
+todo = [d for d in days if d not in out]; print("交易日", len(days), "待抓", len(todo))
+for n, d in enumerate(todo, 1):
+    try:
+        q = {} if only_inst else {c: [mkt] + [r.get(k) for k in KEYS] for c, r in S.fetch_by_date(run, cfg, "twse" if mkt == "T" else "tpex", date.fromisoformat(d)).items()}
+        if not only_inst and len(q) < 300: raise ValueError(f"行情只有 {len(q)} 檔")
+        i = (S.fetch_inst_twse_by_date if mkt == "T" else S.fetch_inst_tpex_by_date)(run, cfg, d)
+        out[d] = {"q": q, "i": {c: [v["foreign"], v["trust"]] for c, v in i.items() if len(c) == 4 and c[0] != "0"}, "done": mkt}; bad = 0
+    except Exception as e:
+        bad += 1; print("失敗", d, repr(e)[:200])
+        if bad >= 3: print("連續失敗 3 天，來源可能掛了，先停"); break
+    if n % 30 == 0: dump(name, out)
+    if time.time() - t0 > 100 * 60: print("時間到，先存檔"); break
+dump(name, out); print("完成", len(out), "/", len(days))
