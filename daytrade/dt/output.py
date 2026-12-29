@@ -176,6 +176,7 @@ _EVENT_CATEGORY = {
     "pick_long": "daytrade", "pick_short": "daytrade", "sig": "daytrade",
     "flow": "big", "streak": "big", "big": "big", "wall": "big",
     "price_alert": "watch", "overnight": "overnight", "rebound": "rebound",
+    "rb_support": "rebound", "rb_break": "rebound", "rb_resist": "rebound",
 }
 
 

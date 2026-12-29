@@ -46,6 +46,7 @@ from http.cookiejar import CookieJar
 from . import notify_filter as nf
 from .screen import long_observe, short_observe
 from . import output
+from . import rebound as rebound_list
 from .debug import TZ, Run, die, redact
 
 LIVE_DEFAULT = {"poll_sec": 15, "scan_sec": 55, "start": "08:55", "open": "09:00", "end": "13:36", "pct_steps": [3, 5, 7, 9],
@@ -173,6 +174,7 @@ class Monitor:
         self._fut_vol = 0                      # 上一筆累計量（算每分鐘量用）
         self.quotes = {}                       # 即時股價（監控名單＋網站收錄全清單）：{code: {p, chg, o, h, l, v, t}}
         self.pstat = {}                        # 盤中選股診斷：各條件擋掉幾次（寫進偵錯報告）
+        self.rb, self.rb_new = {}, []         # 跌深好股名單與這一輪碰到的價位（rebound.hits）
         self.rebound_info = None               # 盤中反彈狀態（寫進 live_events 供網站顯示）
         self.seal = {}                         # 封板追蹤（影子）：{code:{sealTime,openCnt,sealed}}
         self.prof = {}                         # 同時段量能基準 {code: [每分鐘前 5 分鐘平均量（張）]}（load_profiles）
@@ -542,6 +544,12 @@ class Monitor:
             return {"open_low": False, "fade": False}
         return {"open_low": o <= y * (1 - self.lc["mkt_open_low_pct"] / 100),
                 "fade": o > y and z <= o * (1 - self.lc["mkt_fade_pct"] / 100)}
+
+    def rb_check(self, q, now_ts):
+        """跌深好股到支撐／跌破／突破：用本來就抓到的報價比對，不另外連線；13:25 後的集合競價不算。"""
+        r = self.rb.get(q.get("code"))
+        if r and 0 <= self._mins(now_ts) < self.lc["close_auction_min"]:
+            self.rb_new += rebound_list.hits(r, q, self.sent)
 
     def rebound(self, ts):
         """盤中大跌後反彈訊號：低點跌幅夠深、自低點反彈幅度與收復比例達門檻 → 分級通知，每級每天一次。
@@ -2096,6 +2104,8 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             _mk = json.load(f)   # 開盤前報告用核心資料（偏向/波段等）
     except Exception:
         _mk = {}
+    mon.rb = rebound_list.watch_list(_mk.get("rebound"), today.strftime("%Y-%m-%d"), cfg.get("skip_dates", ()))
+    run.note(f"跌深好股到價提醒：{len(mon.rb)} 檔")
     try:
         _uni = load_universe_stocks(os.path.dirname(EVENTS_PATH))
         STOCKS = {str(x.get("code")): x for x in _uni}
@@ -2235,6 +2245,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
                     stats["last_error"] = redact(f"parse {m.get('c')}: {ex!r}")[:300]
                     continue
                 active = active or q["v"] > 0
+                mon.rb_check(q, ts)
                 for text in texts:
                     stats["alerts"] += 1
                     count_discipline(stats, text)
@@ -2370,6 +2381,11 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
                             + (f"\n…另 {len(ups) - n} 檔見網站" if len(ups) > n else ""))
                     dc_send(text, stats, category="daytrade")
                     print("🔔", text)
+            for event, text in rebound_list.push_texts(mon.rb_new):   # 跌深好股到價（2026-12-29），同一輪同一種合併成一則
+                stats["alerts"] += 1
+                dc_send(text, stats, event=event)
+                print("🔔", text)
+            mon.rb_new = []
             write_events(mon, today.strftime("%Y-%m-%d"), ts)   # 每輪更新即時指數檔，網站輪詢讀取
         if (now_fn() - last_report).total_seconds() > lc["report_every_min"] * 60:
             last_report = now_fn()
@@ -2477,6 +2493,7 @@ def scan_universe(mon, mis, chunks, now_fn, scan, max_failed=5, tries=3):
                             f = fn(q, ts)
                             if f:
                                 out.append(f)
+                        mon.rb_check(q, ts)
                         mon.seal_track(q, ts)   # 封板追蹤、開盤內外盤：只記錄不推播
                         mon.ob_ratio(q, ts)
                     except Exception:  # noqa: BLE001

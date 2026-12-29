@@ -128,6 +128,9 @@
     "tpex_revenue": [
       "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"
     ],
+    "finmind_balance": [
+      "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockBalanceSheet&data_id={code}&start_date={start}"
+    ],
     "twse_eps": [
       "https://openapi.twse.com.tw/v1/opendata/t187ap14_L"
     ],
