@@ -1,6 +1,6 @@
 {
  "tradeDate": "2026-12-30",
- "generatedAt": "2026-12-29T16:46:45+08:00",
+ "generatedAt": "2026-12-29T18:28:55+08:00",
  "reason": null,
  "warnings": [],
  "picks": [
@@ -917,14 +917,6 @@
     "prevLimitUp": true
    },
    {
-    "symbol": "7765",
-    "name": "中華資安",
-    "market": "TWSE",
-    "prevClose": 707.0,
-    "canShort": true,
-    "prevLimitUp": true
-   },
-   {
     "symbol": "7767",
     "name": "仁大資訊",
     "market": "TPEX",
@@ -1006,8 +998,9 @@
     "s": 0
    }
   ],
-  "night": 0.44
+  "night": -0.29
  },
  "longObserve": true,
+ "shortObserve": true,
  "outlookFilter": null
 }
