@@ -1,9 +1,9 @@
 {
  "tradeDate": "2026-12-30",
- "generatedAt": "2026-12-30T00:50:52+08:00",
+ "generatedAt": "2026-12-30T01:11:42+08:00",
  "reason": null,
  "warnings": [
-  "大盤預估偏空（-36），今天不做多：強偏空不做多，做多候選全數取消（8 檔）"
+  "大盤預估偏空（-41），今天不做多：強偏空不做多，做多候選全數取消（8 檔）"
  ],
  "picks": [],
  "shorts": [
@@ -502,12 +502,12 @@
     "s": 0
    }
   ],
-  "night": -0.64
+  "night": -0.78
  },
  "longObserve": true,
  "shortObserve": true,
  "outlookFilter": {
-  "score": -35.8,
+  "score": -41.2,
   "label": "偏空",
   "cap": 0,
   "before": 8,
