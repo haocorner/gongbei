@@ -11,8 +11,8 @@ jobs:
           sudo apt-get install -y -q fonts-noto-cjk >/dev/null
           (cd docs && python3 -m http.server 8000 >/dev/null 2>&1 &) ; sleep 2; mkdir -p shot
           C="google-chrome --headless=new --no-sandbox --hide-scrollbars --virtual-time-budget=8000"
-          $C --window-size=600,7000 --screenshot=shot/light.png http://localhost:8000/shot-light.html
-          $C --window-size=600,7000 --blink-settings=preferredColorScheme=0 --screenshot=shot/dark.png http://localhost:8000/shot-dark.html
+          $C --window-size=600,9000 --screenshot=shot/light.png http://localhost:8000/shot-light.html
+          $C --window-size=600,9000 --blink-settings=preferredColorScheme=0 --screenshot=shot/dark.png http://localhost:8000/shot-dark.html
           $C --dump-dom http://localhost:8000/shot-light.html | grep -o 'W=[^<]*' > shot/size.txt || true
           $C --window-size=500,900 --screenshot=shot/index.png http://localhost:8000/index.html
           git config user.name x; git config user.email x@users.noreply.github.com
