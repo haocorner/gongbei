@@ -3385,6 +3385,21 @@ function shadowPage() {
     "累積 20 日且事件 n≥30 再議");
   add("研究", "盤中相對強弱 RS", eta(rd, 20),
     "RS強 " + rstat(rs.rsStrong) + "；RS弱 " + rstat(rs.rsWeak) + "（均值回歸方向）", "累積 20 日再議");
+  var rb = rs.rebound || {}, rbg = rb.groups || {};
+  var rbstat = function (x) { return x && x.n ? x.n + " 筆・勝率 " + x.winRate + "%・平均 " + fp(x.avgPct) +
+    "・PF " + (x.pf == null ? "—" : f2(x.pf)) + "・賺賠比 " + (x.payoff == null ? "—" : f2(x.payoff)) +
+    "・最大虧損 " + fp(x.maxLoss) : "累積中"; };
+  add("研究", "跌深反彈短打 A/B/C", eta(rb.days || 0, 20),
+    (rb.date ? rb.date + " 觀察池 " + (rb.poolN || 0) + " 檔" +
+      ((rb.pool || []).length ? "：" + rb.pool.map(function (r) {
+        return r.code + " " + r.name + "（10日" + fp(r.ret10) + "・RSI " + r.rsi +
+          "・止跌" + (r.stab || []).length + "項" + (r.trigger ? "・站回MA5觸發" : "") + "）";
+      }).join("、") : "") + "。" : "") +
+    "A價格 " + rbstat(rbg.A) + "；B量價 " + rbstat(rbg.B) + "；C籌碼 " + rbstat(rbg.C) +
+    "；未結算 " + (rb.open || 0) + " 筆（" + (rb.start || "2026-12-29") +
+    " 起前向、同股10日去重、扣成本0.571%+滑價0.1%）。" + (rb.note || "") +
+    "（12/29 新增）",
+    "前向20日・去重n≥30・PF>1.5・賺賠比≥1.5 再議；不改選股/推播/分倉");
   var mc = sh.mcReplay || {}, mcev = mc.ev || {}, mcc = mc.calib || {};
   add("研究", "蒙地卡羅重播（歷史候選 bootstrap）", eta(mc.n || 0, 20),
     mc.n ? mc.from + "～" + mc.to + "・" + mc.days + " 日・進場 " + mc.n + " 筆（訊號統計口徑，非紙上資金）" +
