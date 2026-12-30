@@ -77,9 +77,9 @@ LIVE_DEFAULT = {"poll_sec": 15, "scan_sec": 55, "start": "08:55", "open": "09:00
                 # 主動買（外盤）占 ≥ pick_share、漲 1%～8%、在開盤價之上 → 強；主動賣占 ≥ pick_share、跌幅對稱、在開盤價之下、可當沖 → 弱。每檔每天一次。
                 "pick": True, "pick_start_min": 10, "pick_end_min": 210, "pick_pct_min": 1.0, "pick_pct_max": 8.0,
                 "pick_ratio": 3.0, "pick_share": 0.65, "pick_short_max_drop": 3.0, "pick_short_idx_drop": 2.0, "pick_short_idx_up": 0.5, "pick_win_sec": 300, "pick_event": True, "pick_known_min": 0.3, "pick_max_lines": 8,
-                # 大單連買／連賣：同一檔連續 streak_n 輪（約每分鐘一輪）大額成交且同方向（外盤連買／內盤連賣）
-                # → 通知並標時段（開盤 <30 分、尾盤 ≥13:00、其餘盤中）；連到 streak_again 輪再通知一次
-                "streak": True, "streak_n": 3, "streak_again": 5, "streak_cooldown_sec": 1800,
+                # 大單連買／連賣：每次更新（約每分鐘）看最近 streak_window_sec 秒，同一檔有 streak_n 次大額成交且同方向（外盤連買／內盤連賣）
+                # → 通知並標時段（開盤 <30 分、尾盤 ≥13:00、其餘盤中）；用同樣的密度連到 streak_again 次（5 次＝5 分鐘內）再通知一次
+                "streak": True, "streak_window_sec": 180, "streak_n": 3, "streak_again": 5, "streak_cooldown_sec": 1800,
                 "streak_max_per_code": 3, "streak_open_min": 30, "streak_close_min": 240,
                 # 開盤內外盤比觀察（2026-12-19 核准，先記錄不計分、不推播）：09:00～09:04 累計推估外盤佔比
                 # ≥ ob_share、單輪外盤成交值 ≥ 大單門檻 × ob_big_ratio（特大買單跡象）、累計成交值 ≥ 近5日均成交值
@@ -238,8 +238,9 @@ class Monitor:
                       f"參考停損 {z * (0.97 if kind == 'long' else 1.03):g}（-3%）・{round(dt)}秒成交 {val / 1e8:.2f} 億")
 
     def streak(self, q, now_ts):
-        """大單連買／連賣：收錄清單每輪（約 1 分鐘）成交值達大單門檻（同 flow 門檻）且方向相同，
-        連續 streak_n 輪 → 通知，標明時段（開盤／盤中／尾盤）；連到 streak_again 輪再通知一次。
+        """大單連買／連賣：每次更新（約 1 分鐘）成交值達標且方向相同算一次，最近 3 分鐘內有 streak_n 次
+        → 通知，標明時段（開盤／盤中／尾盤）；5 分鐘內有 streak_again 次再通知一次。
+        2026-12-30 使用者改成看最近 3 分鐘：以前不限時間、中間沒大單也不歸零，隔 26 分鐘、甚至一個多小時的三筆也會寫成「連買」。
         未回測提示：記下訊號價，收盤後 flow_eval("streak") 算到收盤結果。"""
         lc, code, z, y = self.lc, q.get("code"), q.get("z"), q.get("y")
         if not lc.get("streak") or not code or not z or not y:  # est 不擋：MIS 多數時刻 z="-"，擋掉等於幾乎不跑（0觸發根源，2026-12-23）
@@ -257,37 +258,43 @@ class Monitor:
         dt = max(15.0, now_ts - prev["ts"])
         val = (q["v"] - prev["v"]) * 1000 * z
         thr = self._flow_thr(info.get("avgVal"))
-        # 累計制（2026-12-17）：每輪至少達門檻 4 成才計入，3 輪同方向累計達原門檻才通知；中性輪不歸零
-        side = self._side(z, {"ba": prev["ba"], "bb": prev["bb"], "z": prev["z"]}) if val >= thr * 0.25 * dt / 60 else 0  # 2026-12-23 每輪門檻 0.4→0.25
-        st = u.setdefault("stk", {"side": 0, "n": 0, "val": 0.0, "sent": 0})
-        if side and side == st["side"]:
-            st["n"], st["val"] = st["n"] + 1, st["val"] + val
-        elif side:
-            st.update(side=side, n=1, val=val, sent=0, near=False)
-        else:
-            return None   # 中性/量不足：保留既有連續狀態，不歸零
-        if st["n"] >= 2 and st["val"] >= thr * 0.5 and not st.get("near"):
+        # 每次至少達門檻 25% 才計入（2026-12-23），時間內同方向累計達門檻 70% 才通知；中間沒大單不歸零，但超過時間就不算
+        side = self._side(z, {"ba": prev["ba"], "bb": prev["bb"], "z": prev["z"]}) if val >= thr * 0.25 * dt / 60 else 0
+        if not side:
+            return None
+        n1, n2, win = lc["streak_n"], lc["streak_again"], lc["streak_window_sec"]
+        st = u.setdefault("stk", {"side": 0, "rows": [], "sent": 0, "near": False})
+        if side != st["side"] or (st["rows"] and now_ts - st["rows"][-1][0] > win):   # 換方向，或上一次大單已經太久：重新算
+            st.update(side=side, rows=[], sent=0, near=False)
+        st["rows"] = (st["rows"] + [(now_ts, val)])[-n2:]
+
+        def total(n):
+            """最近 n 次大單都在時間內（3 次＝3 分鐘、5 次＝5 分鐘）就回累計成交值，不然 0。"""
+            rows = st["rows"][-n:]
+            return sum(r[1] for r in rows) if len(rows) == n and now_ts - rows[0][0] <= win * n / n1 else 0
+        if total(2) >= thr * 0.5 and not st["near"]:
             st["near"] = True   # 接近觸發記錄（網站/檢討看門檻是否合理，不推播）
             self._event(now_ts, type="streak_near", code=code, name=q.get("name") or info.get("name") or "",
-                        side="long" if side > 0 else "short", n=st["n"], val=round(st["val"]), thr=round(thr), z=z)
-        if st["val"] < thr * 0.7 or st["n"] not in (lc["streak_n"], lc["streak_again"]) or st["sent"] >= st["n"]:
-            return None   # 累計門檻 1.0→0.7×thr（2026-12-23）
-        if st["n"] == lc["streak_n"] and (now_ts - u.get("stk_last", -1e9) < lc["streak_cooldown_sec"]
-                                          or u.get("stk_cnt", 0) >= lc["streak_max_per_code"]):
-            return None   # 冷卻／每日上限只擋新的一串；同一串連到 again 輪的升級通知照發
+                        side="long" if side > 0 else "short", n=2, val=round(total(2)), thr=round(thr), z=z)
+        hit = next((n for n in (n2, n1) if st["sent"] < n and total(n) >= thr * 0.7), 0)
+        if not hit:
+            return None
+        if hit == n1 and (now_ts - u.get("stk_last", -1e9) < lc["streak_cooldown_sec"]
+                          or u.get("stk_cnt", 0) >= lc["streak_max_per_code"]):
+            return None   # 冷卻／每日上限只擋新的一串；同一串連到 again 次的升級通知照發
         pct = (z - y) / y * 100
         if (side > 0 and pct > 9.0) or (side < 0 and pct < -9.0):
             return None   # 已接近漲跌停，連買連賣多半是鎖單，不追
-        st["sent"] = st["n"]
-        if st["n"] == lc["streak_n"]:
+        st["sent"], cum = hit, total(hit)
+        if hit == n1:
             u["stk_last"], u["stk_cnt"] = now_ts, u.get("stk_cnt", 0) + 1
         phase = "開盤" if mins < lc["streak_open_min"] else "尾盤" if mins >= lc["streak_close_min"] else "盤中"
         kind = "long" if side > 0 else "short"
         name = q.get("name") or info.get("name") or ""
-        self._event(now_ts, type="streak", code=code, name=name, side=kind, phase=phase, n=st["n"],
-                    val=round(st["val"]), z=z, pct=round(pct, 2))
+        self._event(now_ts, type="streak", code=code, name=name, side=kind, phase=phase, n=hit,
+                    val=round(cum), z=z, pct=round(pct, 2))
         return (kind, f"{'🔥' if side > 0 else '🧊'}{phase}大單連{'買（做多）' if side > 0 else '賣（做空）'} {code} {name} 進場參考 {z:g}（{pct:+.1f}%）"
-                      f"參考停損 {z * (0.97 if side > 0 else 1.03):g}（-3%）・連 {st['n']} 輪累計 {st['val'] / 1e8:.2f} 億")
+                      f"參考停損 {z * (0.97 if side > 0 else 1.03):g}（-3%）・{win * hit // n1 // 60} 分鐘內連 {hit} 次累計 {cum / 1e8:.2f} 億")
 
     def seal_track(self, q, now_ts):
         """封板品質影子（2026-12-24）：全天記錄首次封板時間與開板次數，不推播、不改通知。
