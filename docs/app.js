@@ -3456,6 +3456,16 @@ function shadowPage() {
     " 起前向、同股10日去重、扣成本0.571%+滑價0.1%）。" + (rb.note || "") +
     "（12/29 新增）",
     "前向20日・去重n≥30・PF>1.5・賺賠比≥1.5 再議；不改選股/推播/分倉");
+  var sq = rs.squeeze || {}, sqg = sq.groups || {};
+  add("研究", "TTM Squeeze 波動壓縮突破 A/B/C", eta(sq.days || 0, 20),
+    (sq.date ? sq.date + " 壓縮中 " + (sq.poolN || 0) + " 檔" +
+      ((sq.pool || []).length ? "：" + sq.pool.map(function (r) {
+        return r.code + " " + r.name + "（壓縮" + r.sqDays + "日・區間 " + r.zoneLo + "～" + r.zoneHi + "）";
+      }).join("、") : "") + "。" : "") +
+    "A壓縮釋放突破 " + rbstat(sqg.A) + "；B量增確認 " + rbstat(sqg.B) + "；C法人轉買 " + rbstat(sqg.C) +
+    "；未結算 " + (sq.open || 0) + " 筆、買不到/停損太寬不計 " + (sq.miss || 0) + " 筆（" + (sq.start || "2026-12-30") +
+    " 起前向、同股10日去重、扣成本0.571%+滑價0.1%）。" + (sq.note || "") + "（12/30 新增）",
+    "前向20日・去重n≥30・PF>1.5 且 B/C 明顯優於 A 再議；不改選股/推播/分倉");
   var mc = sh.mcReplay || {}, mcev = mc.ev || {}, mcc = mc.calib || {};
   add("研究", "蒙地卡羅重播（歷史候選 bootstrap）", eta(mc.n || 0, 20),
     mc.n ? mc.from + "～" + mc.to + "・" + mc.days + " 日・進場 " + mc.n + " 筆（訊號統計口徑，非紙上資金）" +
@@ -3491,6 +3501,11 @@ function shadowPage() {
     "均線 " + mxstat(mx.maExit) + "；移停 " + mxstat(mx.trail) +
     "（短列可進配對完成才計，未完成 " + (mx.open || 0) + " 筆、事件 " + (mx.events || 0) + "，12/26 新增）",
     "配對 n≥20 比 PF 與回吐再議");
+  add("波段", "ATR 移動出場 A/B（Chandelier 2.5/3.0×ATR22）", eta(mxn, 30),
+    "現行移停 " + mxstat(mx.trail) + "；Ch2.5 " + mxstat(mx.ch25) + "；Ch3.0 " + mxstat(mx.ch30) +
+    "（同一批短列可進事件配對、停損掛進場後最高價−k×ATR22只上移、鎖跌停順延不假設成交，未完成 " +
+    (mx.open || 0) + " 筆、事件 " + (mx.events || 0) + "，12/30 新增）",
+    "配對 n≥30 且 PF 與回吐同時優於現行移停再議；不改選股/推播/計分");
   var cur = null, t = null;
   rows.forEach(function (r) {
     if (r[0] !== cur) {

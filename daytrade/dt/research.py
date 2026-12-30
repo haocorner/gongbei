@@ -3,6 +3,7 @@
 2026-12-27 使用者拍板追加 ETF 被動買賣盤推估影子（見 etf_passive）。
 2026-12-28 使用者核准追加蒙地卡羅重播影子（見 mc_replay）。
 2026-12-29 使用者拍板追加跌深反彈短打影子 A/B/C（見 rebound_shadow）。
+2026-12-30 使用者拍板追加 TTM Squeeze 波動壓縮突破影子 A/B/C（見 squeeze_shadow）。
 全部影子記錄統計，不改選股、不推播、不佔分倉；用既有 1 分 K 存檔（data/minutes）回推，
 取樣稀疏（約每分鐘一輪全市場掃描），結果只看方向、累積 20 個交易日再議。
 """
@@ -289,7 +290,7 @@ def build(minutes_dir="data/minutes", snaps=None, idx_changes=None):
     return {"dayTypes": day_types, "orb": _agg(orb), "vwapPullback": _agg(vwap),
             "fibPullback": _agg(fib), "etfPassive": etf_passive(snaps),
             "rsStrong": _agg(rs_s), "rsWeak": _agg(rs_w), "days": days,
-            "rebound": rebound_shadow(snaps)}
+            "rebound": rebound_shadow(snaps), "squeeze": squeeze_shadow(snaps)}
 
 
 # ---------- 蒙地卡羅重播影子（2026-12-28 使用者核准，借 day-trader-skill timemachine 概念） ----------
@@ -597,4 +598,202 @@ def rebound_shadow(snaps):
     return {**empty, "date": snaps[-1].get("date"),
             "days": sum(1 for s in snaps if (s.get("date") or "") >= RB_START),
             "pool": pool[:10], "poolN": len(pool), "open": open_n,
+            "groups": {g: _rb_agg(events[g]) for g in "ABC"}}
+
+
+# ---------- TTM Squeeze 波動壓縮突破影子 A/B/C（2026-12-30 使用者拍板） ----------
+# 概念借 TTM Squeeze（只借概念、自行實作，未抄任何 repo 程式碼）：布林通道(20,2σ)
+# 縮進 Keltner 通道(EMA20 ± 1.5×ATR20) 內＝波動壓縮；壓縮只說「要動」不說方向，
+# 釋放日收盤突破壓縮區間上緣才算向上觸發。日線版、盤後計算、隔日開盤進場，
+# 避開盤中輪詢延遲與未收盤 K 線重繪。只記錄不推播、不改選股、不佔分倉；
+# 2026-12-30 起前向記錄不回推，同股 10 交易日去重。
+# A 壓縮≥6日後釋放＋突破上緣／B A＋成交值≥20日均1.5倍／
+# C B＋法人轉買（觸發日外資+投信>0，盤後公布、隔日進場無 look-ahead；
+# 題材資金占比止跌無快照欄位，暫缺明標不補值）。
+# 停損＝壓縮區間下緣與進場−1×ATR20 取較近者，距離上限上市6%/上櫃7%超過不計；
+# 目標 1.5R 出一半、2.5R 出餘下，最長持有 5 日；扣成本 0.571%+滑價 0.1%。
+# 鎖漲停買不到標 miss 不計成交；鎖跌停當日賣不掉，順延到下一個可賣日開盤。
+# 升級門檻事先固定：前向 20 交易日、去重 n>=30、扣成本 PF>1.5，
+# 且 B/C 明顯優於 A 才保留額外條件。
+SQ_START = "2026-12-30"
+SQ_MIN_DAYS = 6
+SQ_DEDUP_DAYS = 10
+SQ_VOL_RATIO = 1.5
+
+
+def _ema(vals, n=20):
+    k = 2 / (n + 1)
+    e = vals[0]
+    for v in vals[1:]:
+        e = v * k + e * (1 - k)
+    return e
+
+
+def _squeeze_on(bars):
+    """bars 至當日（含）；布林(20,2σ) 是否在 Keltner(EMA20±1.5ATR20) 內。資料不足回 None。"""
+    if len(bars) < 21:
+        return None
+    closes = [b["close"] for b in bars[-20:]]
+    mid = sum(closes) / 20
+    sd = (sum((c - mid) ** 2 for c in closes) / 20) ** 0.5
+    atr = _atr(bars, 20)
+    if not atr:
+        return None
+    ema = _ema([b["close"] for b in bars[-60:]], 20)
+    return mid + 2 * sd <= ema + 1.5 * atr and mid - 2 * sd >= ema - 1.5 * atr
+
+
+def _sq_info(bars, inst):
+    """觸發日判斷：前 SQ_MIN_DAYS 日以上壓縮、今日釋放且收盤突破壓縮區間上緣。
+    回傳 info 或 None。bars 至觸發日（含），inst 為觸發日法人 dict 或 None。"""
+    if len(bars) < 30:
+        return None
+    q = bars[-1]
+    otc = q.get("market") == "TPEX"
+    avg_val = sum(b["value"] for b in bars[-21:-1]) / 20   # 前 20 日均（不含觸發日，量比才不被自己稀釋）
+    if avg_val < (1e8 if otc else 2e8):
+        return None
+    if _squeeze_on(bars):
+        return None                      # 還在壓縮，未釋放
+    days = 0
+    for end in range(len(bars) - 1, 20, -1):
+        if _squeeze_on(bars[:end]):
+            days += 1
+        else:
+            break
+    if days < SQ_MIN_DAYS:
+        return None
+    zone = bars[-1 - days:-1]
+    hi, lo = max(b["high"] for b in zone), min(b["low"] for b in zone)
+    if q["close"] <= hi:
+        return None                      # 釋放但沒向上突破（方向未確認）
+    atr = _atr(bars, 20)
+    return {"code": q["code"], "name": q.get("name") or "", "otc": otc,
+            "close": q["close"], "sqDays": days, "zoneHi": round(hi, 2),
+            "zoneLo": round(lo, 2), "avgValYi": round(avg_val / 1e8, 1),
+            "volRatio": round(q["value"] / avg_val, 2),
+            "instBuy": bool(inst and (inst.get("foreign") or 0) + (inst.get("trust") or 0) > 0),
+            "_atr": atr, "_lo": lo}
+
+
+def _locked_down(b, prev_close):
+    return bool(prev_close and b["high"] == b["low"] == b["close"]
+                and b["close"] / prev_close - 1 <= -0.094)
+
+
+def _sq_settle(entry, bars_after, info, prev_close):
+    """進場後結算（最多 5 日，鎖跌停順延）。回傳扣成本報酬%；資料不足回 None。"""
+    stop = max(info["_lo"], entry - info["_atr"])
+    risk = entry - stop
+    if risk <= 0:
+        return None
+    t1, t2 = entry + 1.5 * risk, entry + 2.5 * risk
+    half, prev = None, prev_close
+    for k, b in enumerate(bars_after):
+        if k >= 5 and half is None and b["low"] > stop:
+            break                        # 超過持有上限且未觸停損：以第 5 日收盤計（下方）
+        locked = _locked_down(b, prev)
+        if not locked and b["low"] <= stop:
+            px = min(stop, b["open"] or stop)   # 跳空跌破以開盤計，不假設停損價成交
+            gross = (px / entry - 1) * 100
+            if half is not None:
+                gross = (half + gross) / 2
+            return round(gross - RB_COST, 2)
+        if not locked and half is None and b["high"] >= t1:
+            half = (t1 / entry - 1) * 100
+        if not locked and half is not None and b["high"] >= t2:
+            return round((half + (t2 / entry - 1) * 100) / 2 - RB_COST, 2)
+        if k == 4 and not locked:
+            gross = (b["close"] / entry - 1) * 100
+            if half is not None:
+                gross = (half + gross) / 2
+            return round(gross - RB_COST, 2)
+        prev = b["close"]
+        if k >= 9:
+            break                        # 鎖跌停順延上限，避免無限持有
+    return None
+
+
+def squeeze_shadow(snaps):
+    """TTM Squeeze 影子 A/B/C 彙總＋最新壓縮中名單（還沒動、快要動的觀察池）。"""
+    snaps = sorted([s for s in (snaps or []) if s and s.get("quotes")],
+                   key=lambda s: s.get("date") or "")
+    empty = {"start": SQ_START, "days": 0, "date": None, "pool": [], "poolN": 0,
+             "groups": {g: _rb_agg([]) for g in "ABC"}, "open": 0, "miss": 0,
+             "note": "前向記錄；題材止跌無快照欄位暫缺，C組以法人轉買判定"}
+    if not snaps:
+        return empty
+    series = {}
+    for i, s in enumerate(snaps):
+        for code, q in (s.get("quotes") or {}).items():
+            if len(code) != 4 or not code.isdigit() or code.startswith("00") or not q.get("close"):
+                continue
+            series.setdefault(code, []).append(
+                (i, {**q, "code": code}, (s.get("inst") or {}).get(code)))
+    events = {g: [] for g in "ABC"}
+    last_event, open_n, miss = {}, 0, 0
+    for code, rows in series.items():
+        for pos, (i, q, inst) in enumerate(rows):
+            if (snaps[i].get("date") or "") < SQ_START:
+                continue
+            info = _sq_info([r[1] for r in rows[:pos + 1]], inst)
+            if not info:
+                continue
+            if code in last_event and i - last_event[code] <= SQ_DEDUP_DAYS:
+                continue
+            nxt = rows[pos + 1][1] if pos + 1 < len(rows) else None
+            if nxt is None:
+                open_n += 1
+                last_event[code] = i
+                continue
+            entry = nxt.get("open") or nxt["close"]
+            # 開太高不追；開盤鎖漲停買不到（高低收同價且漲幅≥9.4%）
+            if entry > info["close"] * 1.02 or (
+                    nxt["high"] == nxt["low"] == nxt["close"]
+                    and info["close"] and nxt["close"] / info["close"] - 1 >= 0.094):
+                miss += 1
+                last_event[code] = i
+                continue
+            stop = max(info["_lo"], entry - info["_atr"])
+            if (entry - stop) / entry * 100 > (7 if info["otc"] else 6):
+                miss += 1                # 停損距離超過上限不計，不放寬
+                last_event[code] = i
+                continue
+            last_event[code] = i
+            ret = _sq_settle(entry, [r[1] for r in rows[pos + 1:pos + 11]], info, info["close"])
+            if ret is None:
+                open_n += 1
+                continue
+            events["A"].append(ret)
+            if info["volRatio"] >= SQ_VOL_RATIO:
+                events["B"].append(ret)
+                if info["instBuy"]:
+                    events["C"].append(ret)
+    pool = []
+    for code, rows in series.items():
+        if rows[-1][0] != len(snaps) - 1 or len(rows) < 30:
+            continue
+        bars = [r[1] for r in rows]
+        avg_val = sum(b["value"] for b in bars[-20:]) / 20
+        otc = bars[-1].get("market") == "TPEX"
+        if avg_val < (1e8 if otc else 2e8) or not _squeeze_on(bars):
+            continue
+        days = 0
+        for end in range(len(bars), 20, -1):
+            if _squeeze_on(bars[:end]):
+                days += 1
+            else:
+                break
+        if days < SQ_MIN_DAYS:
+            continue
+        zone = bars[-days:]
+        pool.append({"code": code, "name": bars[-1].get("name") or "",
+                     "close": bars[-1]["close"], "sqDays": days,
+                     "zoneHi": round(max(b["high"] for b in zone), 2),
+                     "zoneLo": round(min(b["low"] for b in zone), 2),
+                     "avgValYi": round(avg_val / 1e8, 1)})
+    pool.sort(key=lambda r: -r["avgValYi"])
+    return {**empty, "date": snaps[-1].get("date"),
+            "days": sum(1 for s in snaps if (s.get("date") or "") >= SQ_START),
+            "pool": pool[:10], "poolN": len(pool), "open": open_n, "miss": miss,
             "groups": {g: _rb_agg(events[g]) for g in "ABC"}}

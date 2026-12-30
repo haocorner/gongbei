@@ -51,6 +51,9 @@ def record(sw):
 #   trail ：現行短列移動停利「守MA10或高點-2ATR」全出（高點用進場後最高收盤、ATR用進場日14日ATR）
 # 只記錄對照、不改選股/計分/推播。配對完成（兩組都出場）才計 PF/回吐，未完成計 open 不灌水。
 # 回吐 = 持有期最高未實現% - 實現淨報酬%（抱到吐回多少，越小越好）。
+# 2026-12-30 追加 ATR 移動出場 A/B（Chandelier k=2.5/3.0，見 _exit_sim）：
+# 同一批短列可進事件四種出場配對（現行移停/均線/Ch2.5/Ch3.0），只記錄不改選股/推播/計分；
+# 配對 n>=30 且 PF 與回吐同時優於現行移停，才談套用到波段計畫。
 COST = 0.571
 MAX_HOLD = 20
 
@@ -65,13 +68,13 @@ def _series(snaps, code):
     return out
 
 
-def _atr14(ser, upto):
+def _atr14(ser, upto, n=14):
     trs = []
     for j in range(1, upto + 1):
         _, c, h, l = ser[j]
         pc = ser[j - 1][1]
         trs.append(max(h - l, abs(h - pc), abs(l - pc)))
-    return sum(trs[-14:]) / len(trs[-14:]) if trs else None
+    return sum(trs[-n:]) / len(trs[-n:]) if trs else None
 
 
 def _exit_sim(ser, start, entry, stop, mode):
@@ -79,11 +82,20 @@ def _exit_sim(ser, start, entry, stop, mode):
     if not entry or start is None or start >= len(ser):
         return None
     atr = _atr14(ser, start) or entry * 0.02
-    peak, half_ret, half_day = entry, None, None
+    # ATR 移動出場影子（2026-12-30 使用者拍板，Chandelier 概念自行實作）：
+    # 停損掛進場後最高價 − k×ATR22（進場日 ATR 固定），只上移不下移；k 預先固定 2.5/3.0 兩組不事後挑。
+    ch_k = {"ch25": 2.5, "ch30": 3.0}.get(mode)
+    ch_atr = (_atr14(ser, start, 22) or entry * 0.02) if ch_k else None
+    peak, peak_hi, half_ret, half_day = entry, entry, None, None
     last = min(start + MAX_HOLD, len(ser) - 1)
     for j in range(start + 1, last + 1):
         c = ser[j][1]
-        peak = max(peak, c)
+        peak = max(peak, c)               # 回吐口徑四組一致（最高收盤）
+        peak_hi = max(peak_hi, ser[j][2])  # Chandelier 停損掛最高價
+        if ch_k and ser[j][2] == ser[j][3] == c and c / ser[j - 1][1] - 1 <= -0.094:
+            if j < last:
+                continue          # 鎖跌停賣不掉，不假設停損價成交，順延下一日
+            # 已到持有上限仍鎖死：以收盤計並在 reason 標明（下方 reason 會是 time，屬上限近似）
         ma5 = sum(x[1] for x in ser[j - 4:j + 1]) / 5 if j >= 4 else None
         ma10 = sum(x[1] for x in ser[j - 9:j + 1]) / 10 if j >= 9 else None
         reason = None
@@ -98,6 +110,9 @@ def _exit_sim(ser, start, entry, stop, mode):
         elif mode == "trail":
             if (ma10 and c < ma10) or c <= peak - 2 * atr:
                 reason = "trail"
+        elif ch_k:
+            if c <= peak_hi - ch_k * ch_atr:
+                reason = mode
         if reason or j == start + MAX_HOLD:
             ret = (c / entry - 1) * 100
             if half_ret is not None:
@@ -111,13 +126,17 @@ def _exit_sim(ser, start, entry, stop, mode):
 
 def _agg_exit(rows):
     if not rows:
-        return {"n": 0, "avg": None, "win": None, "pf": None, "giveback": None, "hold": None}
+        return {"n": 0, "avg": None, "win": None, "pf": None, "payoff": None,
+                "maxLoss": None, "giveback": None, "hold": None}
     rets = [r["ret"] for r in rows]
     gain = sum(r for r in rets if r > 0)
     loss = -sum(r for r in rets if r < 0)
     return {"n": len(rows), "avg": round(sum(rets) / len(rets), 2),
             "win": round(sum(r > 0 for r in rets) / len(rets) * 100),
             "pf": round(gain / loss, 2) if loss else None,
+            "payoff": round((gain / sum(r > 0 for r in rets)) / (loss / sum(r < 0 for r in rets)), 2)
+                      if gain and loss else None,
+            "maxLoss": round(min(rets), 2),
             "giveback": round(sum(r["giveback"] for r in rows) / len(rows), 2),
             "hold": round(sum(r["hold"] for r in rows) / len(rows), 1)}
 
@@ -132,7 +151,7 @@ def ma_exit_perf(hist, snaps):
             if r.get("horizon") == "short" and r["code"] not in prev:
                 events.append((d, r))
         prev = cur
-    ma_rows, tr_rows, open_n = [], [], 0
+    ma_rows, tr_rows, ch25_rows, ch30_rows, open_n = [], [], [], [], 0
     cache = {}
     for d, r in events:
         i = pos.get(d)
@@ -144,12 +163,16 @@ def ma_exit_perf(hist, snaps):
             continue
         a = _exit_sim(ser, start, r["entry"], r.get("stop"), "ma")
         b = _exit_sim(ser, start, r["entry"], r.get("stop"), "trail")
-        if a and b:
+        c25 = _exit_sim(ser, start, r["entry"], r.get("stop"), "ch25")
+        c30 = _exit_sim(ser, start, r["entry"], r.get("stop"), "ch30")
+        if a and b and c25 and c30:   # 四種出場同事件配對完成才計，不灌水
             ma_rows.append(a); tr_rows.append(b)
+            ch25_rows.append(c25); ch30_rows.append(c30)
         else:
             open_n += 1
     return {"events": len(events), "open": open_n,
-            "maExit": _agg_exit(ma_rows), "trail": _agg_exit(tr_rows)}
+            "maExit": _agg_exit(ma_rows), "trail": _agg_exit(tr_rows),
+            "ch25": _agg_exit(ch25_rows), "ch30": _agg_exit(ch30_rows)}
 
 
 def _stat(rets):
