@@ -1399,6 +1399,34 @@ def load_day(mon, day):
     return n
 
 
+def gap_text(day, now, opening, min_sec=120):
+    """盤中重啟：從上一次還在跑的時間算起，停了 min_sec 秒以上就回傳要推的說明，不然 None。要在寫入新的即時檔之前呼叫。"""
+    try:
+        with open(EVENTS_PATH, encoding="utf-8") as f:
+            doc = json.load(f)
+        last = datetime.strptime(f"{day} {doc['index']['ts']}", "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ) if doc.get("date") == day else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if last is None or now <= opening:
+        return None
+    last = max(last, opening)                         # 開盤前就停的，從開盤算起
+    sec = (now - last).total_seconds()
+    if sec < min_sec:
+        return None
+    return (f"⚠️ 即時監控：{last:%H:%M}～{now:%H:%M} 中斷約 {round(sec / 60)} 分鐘，已自動接回。\n"
+            "這段時間的大單、選股、連買連賣訊號沒有掃到，不會補發；停損和到價如果現在仍然成立，會照樣通知。")
+
+
+def beat():
+    """告訴看門程式（live_guard.py）監控還在動。"""
+    if os.environ.get("LIVE_ALIVE"):
+        try:
+            with open(os.environ["LIVE_ALIVE"], "w") as f:
+                f.write(str(time.time()))
+        except OSError:
+            pass
+
+
 def _load_seal(mon, doc):
     """封板追蹤讀回：重啟時當作仍封著，下次看到打開再封回才加一次開板。"""
     mon.seal = {c: {"sealTime": v.get("sealTime"), "openCnt": v.get("openCnt") or 0, "sealed": True}
@@ -2099,6 +2127,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     if run.failed_critical():
         return finish(run, stats)
     mon, mis, exch = Monitor(T, lc), mis or Mis(), resolve_ex(T)
+    gap = gap_text(today.strftime("%Y-%m-%d"), today, opening)
     if load_day(mon, today.strftime("%Y-%m-%d")):
         run.note(f"去重狀態讀回 {len(mon.sent)} 筆（重啟不重推）")
     # 網站即時股價：收錄清單（stocks.json 的股票，舊版在 market.json）分批抓 MIS，約每分鐘更新一輪
@@ -2192,7 +2221,8 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
         if missing:
             st.warn(f"這些代號 MIS 沒回資料：{missing}", "確認代號與上市／上櫃")
     if run.failed_critical():
-        dc_send("⚠️ 即時監控啟動失敗：連不上 MIS，請看除錯報告 debug-live.html", stats)
+        if os.environ.get("LIVE_RESTART", "0") == "0":   # 看門程式會自己重試，不要每次都推
+            dc_send("⚠️ 即時監控啟動失敗：連不上 MIS，正在自動重試", stats)
         return finish(run, stats)
     head = (("⚠️ 注意：候選不是今天的（picks.json 日期 " + str(picks.get("tradeDate")) + "）\n" if stale else "") +
             f"📡 即時監控啟動：{len(T)} 檔（做多 {sum(1 for t in T.values() if t['side'] == 'long')}、做空 "
@@ -2212,6 +2242,8 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     card = StatusCard(mon, scanner, stats, head, today.strftime("%Y-%m-%d"))
     if not card.push(now_fn().timestamp()):
         dc_send(head, stats)
+    if gap:
+        dc_send(gap, stats)
 
     def push_scan():
         """收掃描結果；有符合的當下就推，不等其他批或下一輪。"""
@@ -2265,6 +2297,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
         return f.result()
 
     while now_fn() < end:
+        beat()
         t0 = now_fn()
         if t0 < opening:  # 09:00 前是試撮，價格不是成交價，不輪詢也不通知
             sleep(min(lc["poll_sec"], max(1.0, (opening - t0).total_seconds())))
