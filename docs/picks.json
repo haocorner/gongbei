@@ -1,12 +1,59 @@
 {
  "tradeDate": "2026-12-30",
- "generatedAt": "2026-12-30T08:35:38+08:00",
+ "generatedAt": "2026-12-30T08:49:50+08:00",
  "reason": null,
  "warnings": [
-  "大盤預估偏空（-45），今天不做多：強偏空不做多，做多候選全數取消（4 檔）"
+  "大盤預估偏空（-45），今天不做多：強偏空不做多，做多候選全數取消（8 檔）"
  ],
  "picks": [],
  "shorts": [
+  {
+   "side": "short",
+   "market": "TPEX",
+   "symbol": "3680",
+   "name": "家登",
+   "tradeDate": "2026-12-30",
+   "entryPrice": 414.5,
+   "stopPrice": 423.0,
+   "targetPrice": 394.0,
+   "riskReward": 2.41,
+   "volumeRatio": 6.04,
+   "changePct": -0.48,
+   "turnoverYi": 25.65,
+   "amp5": 5.24,
+   "sector": "半導體",
+   "tags": [
+    "放量不漲",
+    "族群同弱",
+    "外資賣超",
+    "爆量"
+   ],
+   "reason": "前日大漲後放量不漲（-0.5%）、量6.0倍、成交25.7億、半導體同族群2檔轉弱、外資賣超",
+   "posMax": [
+    855,
+    1711
+   ],
+   "atr14": 24.04,
+   "atrStop": 439.0,
+   "atrShares": 416,
+   "atrNotionalWan": 17.2,
+   "fibPos": 0.714,
+   "fibZone": "高檔",
+   "fibDays": 21,
+   "ma20Dev": 9.56,
+   "tgtHiPct": -12.05,
+   "avgVol5": 2067754,
+   "rank": 1,
+   "stage": "剛發動",
+   "instType": "漲但法人賣",
+   "instNet5": -7.0,
+   "grade": "A",
+   "gradePts": 2,
+   "gradeWhy": [
+    "法人+1",
+    "量比+1"
+   ]
+  },
   {
    "side": "short",
    "market": "TWSE",
@@ -42,7 +89,7 @@
    "ma20Dev": 9.89,
    "tgtHiPct": -13.76,
    "avgVol5": 1918786,
-   "rank": 1,
+   "rank": 2,
    "stage": "其他",
    "instType": "漲但法人賣",
    "instNet5": -6.5,
@@ -51,51 +98,6 @@
    "gradeWhy": [
     "法人+1",
     "量比+1"
-   ]
-  },
-  {
-   "side": "short",
-   "market": "TWSE",
-   "symbol": "2374",
-   "name": "佳能",
-   "tradeDate": "2026-12-30",
-   "entryPrice": 62.4,
-   "stopPrice": 63.7,
-   "targetPrice": 59.3,
-   "riskReward": 2.38,
-   "volumeRatio": 1.58,
-   "changePct": 0.78,
-   "turnoverYi": 23.92,
-   "amp5": 7.97,
-   "sector": "光電",
-   "tags": [
-    "放量不漲",
-    "族群同弱",
-    "外資賣超"
-   ],
-   "reason": "前日大漲後放量不漲（+0.8%）、量1.6倍、成交23.9億、光電同族群2檔轉弱、外資賣超",
-   "posMax": [
-    1734,
-    3468
-   ],
-   "atr14": 4.84,
-   "atrStop": 67.3,
-   "atrShares": 2064,
-   "atrNotionalWan": 12.9,
-   "fibPos": 0.837,
-   "fibZone": "高檔",
-   "fibDays": 21,
-   "ma20Dev": 14.96,
-   "tgtHiPct": -10.29,
-   "avgVol5": 27806481,
-   "rank": 2,
-   "stage": "漲多",
-   "instType": "不明顯",
-   "instNet5": -0.2,
-   "grade": "B",
-   "gradePts": 1,
-   "gradeWhy": [
-    "漲多+1"
    ]
   }
  ],
@@ -119,6 +121,14 @@
     "name": "華城",
     "market": "TWSE",
     "prevClose": 671.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "1569",
+    "name": "濱川",
+    "market": "TPEX",
+    "prevClose": 65.5,
     "canShort": true,
     "prevLimitUp": true
    },
@@ -163,10 +173,58 @@
     "prevLimitUp": true
    },
    {
+    "symbol": "3105",
+    "name": "穩懋",
+    "market": "TPEX",
+    "prevClose": 577.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "3163",
+    "name": "波若威",
+    "market": "TPEX",
+    "prevClose": 355.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
     "symbol": "3189",
     "name": "景碩",
     "market": "TWSE",
     "prevClose": 391.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "3234",
+    "name": "光環",
+    "market": "TPEX",
+    "prevClose": 118.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "3324",
+    "name": "雙鴻",
+    "market": "TPEX",
+    "prevClose": 880.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "3363",
+    "name": "上詮",
+    "market": "TPEX",
+    "prevClose": 244.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "3374",
+    "name": "精材",
+    "market": "TPEX",
+    "prevClose": 266.0,
     "canShort": true,
     "prevLimitUp": true
    },
@@ -203,10 +261,82 @@
     "prevLimitUp": true
    },
    {
+    "symbol": "3691",
+    "name": "碩禾",
+    "market": "TPEX",
+    "prevClose": 128.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "3693",
+    "name": "營邦",
+    "market": "TPEX",
+    "prevClose": 496.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "4908",
+    "name": "前鼎",
+    "market": "TPEX",
+    "prevClose": 131.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "4931",
+    "name": "新盛力",
+    "market": "TPEX",
+    "prevClose": 146.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "4971",
+    "name": "IET-KY",
+    "market": "TPEX",
+    "prevClose": 276.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
     "symbol": "4977",
     "name": "眾達-KY",
     "market": "TWSE",
     "prevClose": 141.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "4979",
+    "name": "華星光",
+    "market": "TPEX",
+    "prevClose": 294.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "4991",
+    "name": "環宇-KY",
+    "market": "TPEX",
+    "prevClose": 227.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "5483",
+    "name": "中美晶",
+    "market": "TPEX",
+    "prevClose": 163.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "6140",
+    "name": "訊達",
+    "market": "TPEX",
+    "prevClose": 32.2,
     "canShort": true,
     "prevLimitUp": true
    },
@@ -219,10 +349,58 @@
     "prevLimitUp": true
    },
    {
+    "symbol": "6173",
+    "name": "信昌電",
+    "market": "TPEX",
+    "prevClose": 140.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "6182",
+    "name": "合晶",
+    "market": "TPEX",
+    "prevClose": 60.8,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "6221",
+    "name": "晉泰",
+    "market": "TPEX",
+    "prevClose": 42.2,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
     "symbol": "6451",
     "name": "訊芯-KY",
     "market": "TWSE",
     "prevClose": 195.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "6538",
+    "name": "倉和",
+    "market": "TPEX",
+    "prevClose": 171.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "6690",
+    "name": "安碁資訊",
+    "market": "TPEX",
+    "prevClose": 372.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "6727",
+    "name": "亞泰金屬",
+    "market": "TPEX",
+    "prevClose": 244.5,
     "canShort": true,
     "prevLimitUp": true
    },
@@ -243,10 +421,42 @@
     "prevLimitUp": true
    },
    {
+    "symbol": "7734",
+    "name": "印能科技",
+    "market": "TPEX",
+    "prevClose": 1580.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "7767",
+    "name": "仁大資訊",
+    "market": "TPEX",
+    "prevClose": 85.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
     "symbol": "8046",
     "name": "南電",
     "market": "TWSE",
     "prevClose": 498.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "8099",
+    "name": "大世科",
+    "market": "TPEX",
+    "prevClose": 195.5,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
+    "symbol": "8358",
+    "name": "金居",
+    "market": "TPEX",
+    "prevClose": 244.0,
     "canShort": true,
     "prevLimitUp": true
    },
@@ -300,14 +510,18 @@
   "score": -45.4,
   "label": "偏空",
   "cap": 0,
-  "before": 4,
+  "before": 8,
   "after": 0,
   "mode": "rank",
   "kept": [],
   "cut": [
+   "3707",
+   "5536",
    "1519",
    "2312",
    "1503",
+   "4721",
+   "6146",
    "2377"
   ]
  }
