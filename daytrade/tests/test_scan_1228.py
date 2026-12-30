@@ -20,51 +20,85 @@ def row(code):
     return {"c": code, "z": "101", "v": "5", "y": "100", "o": "100", "h": "101", "l": "100", "b": "", "a": ""}
 
 
-def scan_with(plan, chunks, cost=0, rounds=1):
-    """plan(chunk, 第幾次問) 回傳例外或 None。回傳（問的順序、scan、mon）。"""
-    clock, asked, n = Clock(), [], {}
+class Later:
+    """假的執行緒池：每次提問花幾秒由 cost 決定，時間到了才算完成；結果由 plan(批名, 第幾次問) 決定。"""
+    def __init__(self, clock, plan, cost):
+        self.clock, self.plan, self.cost, self.asked, self.n = clock, plan, cost, [], {}
+
+    def submit(self, fn, chunk):
+        c, pool = chunk[0], self
+        self.asked.append((c, self.clock.t))
+        self.n[c] = self.n.get(c, 0) + 1
+        ex, at = self.plan(c, self.n[c]), self.clock.t + timedelta(seconds=self.cost(c, self.n[c]) if callable(self.cost) else self.cost)
+
+        class F:
+            def done(self): return pool.clock.t >= at
+            def result(self):
+                if ex:
+                    raise ex
+                return at.timestamp(), [row(x) for x in chunk]
+        return F()
+
+
+def scan_with(plan, chunks, cost=0.5, secs=120, width=3):
+    """跑 secs 秒的背景掃描，回傳（每次提問、scan、mon、scanner）。"""
+    clock = Clock()
     mon, scan = live.Monitor({}, live.live_cfg({})), live.new_scan()
 
     class M:
-        def fetch_once(self, chunk):
-            c = chunk[0]
-            asked.append(c)
-            n[c] = n.get(c, 0) + 1
-            clock.tick(cost)
-            ex = plan(c, n[c])
-            if ex:
-                raise ex
-            return b"", [row(x) for x in chunk]
-        fetch = None
-    for _ in range(rounds):
-        live.scan_universe(mon, M(), chunks, clock.now, scan)
-    return asked, scan, mon
+        PARALLEL = width
+        def fetch(self, chunk): raise AssertionError("不該直接呼叫")
+    pool = Later(clock, plan, cost)
+    sc = live.Scanner(mon, M(), chunks, clock.now, scan, 55, pool)
+    for _ in range(int(secs / live.TICK)):
+        sc.pump()
+        clock.tick(live.TICK)
+    return pool.asked, scan, mon, sc
 
 
-def test_failed_chunk_goes_last_and_everyone_gets_a_turn():
-    asked, scan, mon = scan_with(lambda c, n: TimeoutError() if c in "AB" and n == 1 else None, [["A"], ["B"], ["C"], ["D"]])
-    assert asked == ["A", "B", "C", "D", "A", "B"]
-    assert set(mon.quotes) == {"A", "B", "C", "D"} and scan["rescued"] == 2 and scan["failed_chunks"] == 0
+ABCD = [["A"], ["B"], ["C"], ["D"]]
 
 
-def test_budget_stops_round_and_start_rotates():
-    asked, scan, _ = scan_with(lambda c, n: None, [["A"], ["B"], ["C"], ["D"]], cost=20, rounds=2)
-    assert asked == ["A", "B", "C", "B", "C", "D"]     # 每輪 45 秒內只夠 3 批；第二輪換 B 開頭，D 不會永遠輪不到
-    assert live.scan_summary(scan)["批次成功率%"] == 75
+def test_every_batch_refreshes_within_a_minute_and_batches_are_staggered():
+    asked, scan, mon, _ = scan_with(lambda c, n: None, ABCD, secs=600)
+    assert set(mon.quotes) == set("ABCD") and scan["asked"] == scan["ok"]
+    out = live.scan_summary(scan)
+    assert out["每檔更新最長秒"] <= 60 and out["單次成功率%"] == 100
+    ts = [t for _, t in asked]
+    assert min((b - a).total_seconds() for a, b in zip(ts, ts[1:])) >= 10      # 四批平均錯開，不擠在一起
+
+
+def test_slow_batch_does_not_block_others_and_failed_one_is_asked_again_soon():
+    # A 前兩次都等滿 10 秒才逾時：其他批照常更新，A 不必等下一輪
+    asked, scan, mon, _ = scan_with(lambda c, n: TimeoutError() if c == "A" and n < 3 else None, ABCD,
+                                    cost=lambda c, n: 10 if c == "A" and n < 3 else 0.5, secs=50)
+    t0 = asked[0][1]
+    a = [(t - t0).total_seconds() for c, t in asked if c == "A"]
+    assert len(a) == 3 and a[2] <= 35 and set(mon.quotes) == set("ABCD")
+    assert scan["asked"] == 6 and scan["ok"] == 4
+
+
+def test_repeated_failure_slows_down():
+    asked, _, _, _ = scan_with(lambda c, n: TimeoutError(), ABCD, secs=600)
+    ts = [t for _, t in asked]
+    gaps = [(b - a).total_seconds() for a, b in zip(ts, ts[1:])]
+    assert min(gaps) >= live.Scanner.SPACING and min(gaps[30:]) >= 4 * live.Scanner.SPACING   # 一直失敗就放慢，不硬敲
 
 
 @pytest.mark.parametrize("code", [403, 429])
-def test_refusal_stops_the_round(code):
+def test_refusal_pauses_and_doubles(code):
     ex = RuntimeError(f"HTTP {code}")
     ex.code = code
-    asked, scan, _ = scan_with(lambda c, n: ex, [["A"], ["B"], ["C"]])
-    assert asked == ["A"] and scan["refused"] == 1     # 被拒絕就停，不硬敲
+    asked, scan, _, _ = scan_with(lambda c, n: ex, ABCD, secs=1000, width=1)
+    gaps = [(b[1] - a[1]).total_seconds() for a, b in zip(asked, asked[1:])]
+    assert gaps[0] >= 60 and gaps[1] >= 120 and gaps[2] >= 240 and max(gaps) <= 305 and scan["refused"] >= 4
 
 
 def test_summary_shows_per_stock_gap():
-    s = {**live.new_scan(), "rounds": 2, "chunks": 8, "failed_chunks": 4, "gaps": [60], "seen": {"A": [0, 60, 360]}}
+    s = {**live.new_scan(), "asked": 8, "ok": 4, "seen": {0: [0, 60, 360]}, "lag": [0.4]}
     out = live.scan_summary(s)
-    assert out["每檔更新最長秒"] == 300 and out["每檔更新超過150秒%"] == 50 and out["批次成功率%"] == 50
+    assert out["每檔更新最長秒"] == 300 and out["每檔更新超過150秒%"] == 50 and out["單次成功率%"] == 50
+    assert out["抓到資料到推播中位數秒"] == 0.4
 
 
 # ---------- 連線 ----------
@@ -153,7 +187,10 @@ def test_fetch_once_does_not_retry():
         def open(self, req, timeout=None):
             self.n += 1
             raise TimeoutError("timed out")
-    m.op = Op()
+    op = Op()
+    while not m.idle.empty():
+        m.idle.get()
+    m.idle.put(op)
     with pytest.raises(TimeoutError):
         m.fetch_once(["tse_2330.tw"])
-    assert m.op.n == 1
+    assert op.n == 1 and m.op is not op           # 掃描用自己的連線，不佔候選股輪詢的主連線

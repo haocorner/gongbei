@@ -789,13 +789,34 @@ class TStreak(unittest.TestCase):
         out = [mon.streak(self._q(1000 + 1500 * i, 101 + i), t0 + 60 * i) for i in range(6)]
         self.assertEqual([bool(o) for o in out], [False, False, False, True, False, True])  # 連3、連5
         self.assertIn("開盤大單連買", out[3][1])
-        self.assertIn("連 5 輪", out[5][1])
+        self.assertIn("3 分鐘內連 3 次", out[3][1])
+        self.assertIn("5 分鐘內連 5 次", out[5][1])
         # 小量一輪 → 連續中斷；之後連賣 3 輪（尾盤）→ 連賣通知
         t1 = datetime(2026, 12, 16, 13, 5, tzinfo=TZ).timestamp()
         mon.streak(self._q(8600, 105), t1)                            # 量小，重置
         out = [mon.streak(self._q(8600 + 1500 * (i + 1), 104 - i), t1 + 60 * (i + 1)) for i in range(3)]
         self.assertTrue(out[2] and "尾盤大單連賣" in out[2][1])
         self.assertEqual([e["phase"] for e in mon.events if e["type"] == "streak"], ["開盤", "開盤", "尾盤"])
+
+    def _run(self, steps):
+        """steps：[(第幾秒, 增加幾張, 價格漲跌)]；回傳有通知的時間點。"""
+        mon = live.Monitor({}, LC)
+        mon.uinfo["AAA"] = {"avgVal": 2e9, "name": "A"}
+        t0, v, z, hits = datetime(2026, 12, 31, 10, 0, tzinfo=TZ).timestamp(), 1000, 101.0, []
+        mon.streak(self._q(v, z), t0)
+        for sec, dv, dz in steps:
+            v, z = v + dv, z + dz
+            if mon.streak(self._q(v, z), t0 + sec):
+                hits.append(sec)
+        return hits
+
+    def test_streak_only_counts_last_three_minutes(self):   # 2026-12-30：5475 德宏三筆大單隔了 26 分鐘也寫「連買」
+        quiet = lambda a, b: [(t, 1, 0) for t in range(a, b, 60)]
+        self.assertEqual(self._run([(60, 1500, 1), (120, 1500, 1), (180, 1500, 1)]), [180])                          # 三分鐘連三次：當下就推
+        self.assertEqual(self._run([(60, 1500, 1), *quiet(120, 360), (360, 1500, 1), *quiet(420, 660), (660, 1500, 1)]), [])   # 每次隔 5 分鐘：不算連買
+        self.assertEqual(self._run([(60, 1500, 1), (120, 1500, 1), (180, 1, 0), (240, 1500, 1)]), [240])             # 中間一分鐘沒大單，仍在 3 分鐘內
+        self.assertEqual(self._run([(60, 1500, 1), (120, 1500, 1), (180, 1, 0), (240, 1, 0), (300, 1500, 1)]), [])   # 第一次已超過 3 分鐘
+        self.assertEqual(self._run([(60, 1500, 1), (120, 1500, 1), (180, 1500, -1), (240, 1500, 1)]), [])            # 中間有大單反方向：重新算
 
 
 class TPickShortTrendAndFlowStop(unittest.TestCase):

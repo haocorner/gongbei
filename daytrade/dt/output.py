@@ -278,6 +278,17 @@ def post_discord(text, username="當沖候選", url=None, category=None):
     return True
 
 
+def upsert_message(text, url, username, mid=None, timeout=10):
+    """發一則可以之後再改的訊息，或把已發的那則 mid 改成新內容（改內容不會跳通知）。回傳訊息編號；失敗 raise。"""
+    if not valid_webhook(url):
+        raise RuntimeError("Discord webhook 未設定或值無效")
+    body = {"content": str(text)[:2000]} if mid else {"content": str(text)[:2000], "username": username}
+    req = urllib.request.Request(f"{url}/messages/{mid}" if mid else f"{url}?wait=true", data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                                 method="PATCH" if mid else "POST", headers={"Content-Type": "application/json", "User-Agent": "daytrade-screener"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return mid or json.load(r)["id"]
+
+
 def send_discord(run, text, category=None):
     cat, label, url = dc_route(category, text=text)
     with run.step("discord") as st:
