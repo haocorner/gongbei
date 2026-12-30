@@ -110,6 +110,7 @@ def fetch_tdcc(run, cfg):
 def fetch_extra(run, cfg):
     """抓全部附加資料並存檔；回傳 {code: {...}} 與各來源資料日期。"""
     per, asof = {}, {}
+    prev, lost, mkt = load_extra().get("stocks") or {}, [], _markets()
     hist_rows = {"revenue": [], "eps": []}
 
     def put(code, **kv):
@@ -117,10 +118,22 @@ def fetch_extra(run, cfg):
         if len(code) == 4 and code.isdigit():
             per.setdefault(code, {}).update({k: v for k, v in kv.items() if v is not None})
 
+    def keep(key, rows, *fields):
+        """這個市場的來源抓失敗：沿用上次存的欄位，不要變成沒資料（2026-12-30：櫃買當沖名單逾時，上櫃 700 多檔全變成不可當沖）。"""
+        if rows is None:
+            n = 0
+            for code, old in prev.items():
+                kv = {k: old.get(k) for k in fields if old.get(k) is not None}
+                if mkt.get(code) == key[:4].upper() and kv:
+                    put(code, **kv)
+                    n += 1
+            lost.append(f"{key}（{n} 檔）")
+
     for key, al in SOURCES["val"]:
         rows = _rows(run, cfg, key, al)
         for r in rows or []:
             put(r["code"], pe=num(r.get("pe")) or None, pb=num(r.get("pb")) or None, dy=num(r.get("dy")))  # 本益比 0＝虧損，當成沒有
+        keep(key, rows, "pe", "pb", "dy")
         asof["val"] = asof.get("val") or _date_of(rows)
     for key, al in SOURCES["margin"]:
         rows = _rows(run, cfg, key, al)
@@ -132,13 +145,14 @@ def fetch_extra(run, cfg):
                 ss=ss, ssChg=None if ss is None or ss0 is None else ss - ss0,
                 msr=round(ss / mg * 100, 2) if mg and ss is not None else None)
         asof["margin"] = asof.get("margin") or _date_of(rows)
-    dt_seen = False
+    dt_ok = set()   # 有拿到當沖名單的市場
     for key, al in SOURCES["daytrade"]:
         rows = _rows(run, cfg, key, al)
         if rows:
-            dt_seen = True
+            dt_ok.add(key[:4].upper())
         for r in rows or []:
             put(r["code"], dt=True, dts=bool(str(r.get("susp") or "").strip()))
+        keep(key, rows, "dt", "dts")
         asof["daytrade"] = asof.get("daytrade") or _date_of(rows)
     for key, al in SOURCES["revenue"]:
         rows = _rows(run, cfg, key, al)
@@ -147,6 +161,7 @@ def fetch_extra(run, cfg):
             rev = num(r.get("rev"))
             put(r["code"], rev=round(rev / 1e5, 2) if rev else None, revMoM=_f(r.get("mom")), revYoY=_f(r.get("yoy")),
                 revCumYoY=_f(r.get("cyoy")))
+        keep(key, rows, "rev", "revMoM", "revYoY", "revCumYoY")
         ym = next((r.get("ym") for r in rows or [] if r.get("ym")), None)
         if ym and not asof.get("revenue"):
             asof["revenue"] = f"{int(str(ym)[:-2]) + 1911}-{str(ym)[-2:]}"
@@ -155,6 +170,7 @@ def fetch_extra(run, cfg):
         hist_rows["eps"] += rows or []
         for r in rows or []:
             put(r["code"], eps=_f(r.get("eps")))
+        keep(key, rows, "eps")
         r0 = next((r for r in rows or [] if r.get("y")), None)
         if r0 and not asof.get("eps"):
             asof["eps"] = f"{int(r0['y']) + 1911}Q{r0.get('q', '?')}"
@@ -166,6 +182,7 @@ def fetch_extra(run, cfg):
             par = float(m.group(1)) if m and float(m.group(1)) > 0 else 10.0
             # 股本（億元）與發行張數（算週轉率用；實收資本額含特別股，週轉率會略為低估）
             put(r["code"], cap=round(cap / 1e8, 2) if cap else None, sh=round(cap / par / 1000) if cap else None)
+        keep(key, rows, "cap", "sh")
     try:  # 營收、EPS 歷史（2026-12-29）：另存每期看到的數字，不影響 extra.json
         from .strategies import fundamentals
         for kind, rows in hist_rows.items():
@@ -206,15 +223,23 @@ def fetch_extra(run, cfg):
                 put(r["code"], dtVol=v)
         if rows:
             asof["dtStat"] = _ds[-1]
-    if dt_seen:  # 有拿到當沖名單：不在名單上的明確標成不可當沖
-        for v in per.values():
+    for code, v in per.items():  # 有拿到「自己那個市場」的當沖名單，才能把不在名單上的標成不可當沖
+        if mkt.get(code) in dt_ok or (code not in mkt and len(dt_ok) == 2):
             v.setdefault("dt", False)
+    if lost:
+        run.note("這次沒抓到、沿用上次資料：" + "、".join(lost))
     doc = {"updated": datetime.now(TZ).isoformat(timespec="minutes"), "asof": asof, "stocks": per}
     os.makedirs("data", exist_ok=True)
     with open(EXTRA_PATH, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
     run.note(f"附加資料：{len(per)} 檔；資料日 {asof}")
     return doc
+
+
+def _markets():
+    """{代號: TWSE／TPEX}：看最近一份快照。"""
+    ds = store.dates()
+    return {c: q.get("market") for c, q in ((store.load(ds[-1]) if ds else None) or {}).get("quotes", {}).items()}
 
 
 def _f(x):

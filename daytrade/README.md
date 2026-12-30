@@ -13,6 +13,7 @@
 | 手動 | Actions → `extra` / `evening` | 只重抓附加資料並更新網站／收盤快照＋更新網站 |
 | 手動 | Actions → Daytrade → `diagnose` | 逐一探測每個資料來源、列出實際欄位、搜尋 swagger |
 | 手動 | Actions → Daytrade → `backfill` | 回補歷史快照（第一次上線必做），並補最近 20 個交易日缺的三大法人 |
+| 每段做完、夜盤期間每 10 分鐘、平日 06:15～09:00 | `python relay.py` | 排程接力：GitHub 定時排程會晚到，該跑而沒跑的就直接觸發，同一段最多兩次；不推播、不用 AI |
 
 ## 上線步驟
 1. 建 repo，放入全部檔案（含 `.github/`）。

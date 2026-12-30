@@ -56,10 +56,10 @@ def orb_trade(bars, or_end="0915"):
     hi, lo = max(r[1] for r in or_rows), min(r[1] for r in or_rows)
     if hi <= lo:
         return None
-    for t, px, _ in rest:
+    for k, (_, px, _) in enumerate(rest):
         if px > hi:   # 突破進場（取樣價）
             exit_px = rest[-1][1]
-            for _, p2, _ in rest:
+            for _, p2, _ in rest[k + 1:]:   # 只看進場之後（2026-12-30：以前連進場前跌破的也算停損）
                 if p2 < lo:
                     exit_px = lo
                     break
@@ -507,7 +507,7 @@ def _rb_settle(entry, bars_after, info):
     half = None
     for k, b in enumerate(bars_after[:5]):
         if b["low"] <= stop:
-            px = stop
+            px = min(stop, b.get("open") or stop)   # 跳空跌破用開盤價，不假設停損價賣得掉（同 _sq_settle）
             gross = (px / entry - 1) * 100
             if half is not None:
                 gross = (half + gross) / 2
@@ -690,9 +690,10 @@ def _sq_settle(entry, bars_after, info, prev_close):
     t1, t2 = entry + 1.5 * risk, entry + 2.5 * risk
     half, prev = None, prev_close
     for k, b in enumerate(bars_after):
-        if k >= 5 and half is None and b["low"] > stop:
-            break                        # 超過持有上限且未觸停損：以第 5 日收盤計（下方）
         locked = _locked_down(b, prev)
+        if k > 4 and not locked:         # 第 5 日鎖跌停：第一個賣得掉的日子開盤出
+            gross = ((b["open"] or b["close"]) / entry - 1) * 100
+            return round((gross if half is None else (half + gross) / 2) - RB_COST, 2)
         if not locked and b["low"] <= stop:
             px = min(stop, b["open"] or stop)   # 跳空跌破以開盤計，不假設停損價成交
             gross = (px / entry - 1) * 100
@@ -755,7 +756,7 @@ def squeeze_shadow(snaps):
                 last_event[code] = i
                 continue
             stop = max(info["_lo"], entry - info["_atr"])
-            if (entry - stop) / entry * 100 > (7 if info["otc"] else 6):
+            if entry <= stop or (entry - stop) / entry * 100 > (7 if info["otc"] else 6):   # 開盤就跌破停損：不進場，不能一直掛在未結算
                 miss += 1                # 停損距離超過上限不計，不放寬
                 last_event[code] = i
                 continue
