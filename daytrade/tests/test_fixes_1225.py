@@ -46,7 +46,7 @@ def test_scan_by_elapsed_time_when_mis_is_slow(site):
     gaps = [(b - a).total_seconds() for a, b in zip(scans, scans[1:])]
     assert len(gaps) > 5 and max(gaps) <= 110
     summary = [s for s in json.load(open("docs/debug-live.json"))["steps"] if s["name"] == "summary"][0]
-    assert "間隔中位數秒" in json.dumps(summary, ensure_ascii=False)
+    assert "每檔更新間隔中位數秒" in json.dumps(summary, ensure_ascii=False)
 
 
 def test_scan_survives_bad_chunk_and_bad_row():
@@ -59,11 +59,12 @@ def test_scan_survives_bad_chunk_and_bad_row():
                 raise TimeoutError
             return b"", [None, msg(chunk[0], 101, 5)]     # None：格式壞掉的一筆
     scan = live.new_scan()
-    live.scan_universe(mon, M(), [["A"], ["bad"], ["B"], ["bad"], ["C"]], clock.now, scan)
-    assert set(mon.quotes) == {"A", "B", "C"}
-    assert scan["failed_chunks"] == 2 and scan["bad_rows"] == 3
-    live.scan_universe(mon, M(), [["bad"]] * 10, clock.now, scan)
-    assert scan["failed_chunks"] == 12                     # 連續失敗就先放棄這一輪；沒問到的批次也算失敗（以前沒算，看起來比實際好）
+    sc = live.Scanner(mon, M(), [["A"], ["bad"], ["B"], ["bad"], ["C"]], clock.now, scan)
+    for _ in range(60):
+        sc.pump()
+        clock.sleep(1)
+    assert set(mon.quotes) == {"A", "B", "C"}              # 兩批一直失敗，其他批照樣更新
+    assert scan["ok"] >= 3 and scan["asked"] > scan["ok"] + 1 and scan["bad_rows"] == scan["ok"]
 
 
 def test_mis_timeout_is_bounded():

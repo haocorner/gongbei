@@ -68,7 +68,7 @@ jobs:
         # 盤中每 2 分鐘把訊號紀錄（live_events.json，含即時指數與台指期）推上去，網站白天即時更新
         run: |
           set +e   # 盤中推送（git）失敗不影響監控結果；只看 python 的結束碼
-          python -u run.py live &
+          python -u live_guard.py &   # 看著 run.py live：當掉或卡住就重啟（2026-12-30）
           pid=$!
           git config user.name "dt-bot"
           git config user.email "dt-bot@users.noreply.github.com"
@@ -125,3 +125,20 @@ jobs:
           else
             echo "還沒收盤（$now），不觸發"
           fi
+  resume:
+    # 2026-12-30：live 工作自己沒正常結束（機器壞掉、重啟多次仍失敗、逾時）就再觸發一次；手動取消整個 run 不會觸發
+    needs: live
+    if: ${{ !cancelled() && needs.live.result != 'success' && needs.live.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      DISCORD_WEBHOOK_REPORT: ${{ secrets.DISCORD_WEBHOOK_REPORT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python live_guard.py --resume
+        working-directory: daytrade

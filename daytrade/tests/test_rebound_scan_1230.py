@@ -15,18 +15,6 @@ def rb_row(code, mkt=None, **k):
     return {"code": code, "name": "測" + code, "close": 100.0, "stage": "turn", "turned": True, "plan": PLAN, **({"mkt": mkt} if mkt else {}), **k}
 
 
-@pytest.mark.parametrize("n,extra,sizes", [
-    (465, 7, [120, 120, 120, 112]),      # 12/30 收盤後的實際數量：仍是 4 批
-    (480, 8, [122, 122, 122, 122]),      # 剛好滿批也不多開一批
-    (0, 3, [3]), (0, 0, []), (120, 40, [120, 40])])
-def test_extra_codes_fill_existing_batches(n, extra, sizes):
-    codes, add = [f"c{i}" for i in range(n)], [f"x{i}" for i in range(extra)]
-    chunks = live.scan_chunks(codes, add)
-    assert [len(c) for c in chunks] == sizes
-    assert sorted(sum(chunks, [])) == sorted(codes + add)
-    assert [c for ch in chunks for c in ch if c[0] == "c"] == codes
-
-
 def test_rb_only_stock_feeds_nothing_but_the_price_alert(monkeypatch):
     mon = live.Monitor({}, live.live_cfg({}))
     mon.rb, mon.rb_only = {"1234": rb_row("1234"), "5678": rb_row("5678")}, {"1234"}
@@ -37,8 +25,9 @@ def test_rb_only_stock_feeds_nothing_but_the_price_alert(monkeypatch):
     class M:
         def fetch(self, chunk):
             return b"", [msg(c, "94", 10) | {"y": "100"} for c in chunk]
-    out = live.scan_universe(mon, M(), [["1234", "5678"]], lambda: datetime(2026, 12, 9, 10, 0, tzinfo=TZ), live.new_scan())
-    assert out == ([], [], [], []) and {c for _, c in called} == {"5678"} and len(called) == 6
+    sc = live.Scanner(mon, M(), [["1234", "5678"]], lambda: datetime(2026, 12, 9, 10, 0, tzinfo=TZ), live.new_scan())
+    got = sc.pump() + sc.pump()
+    assert [r["out"] for r in got] == [([], [], [], [])] and {c for _, c in called} == {"5678"} and len(called) == 6
     assert [k for k, _ in mon.rb_new] == ["rb_support"] * 2 and "1234" not in mon.quotes
     assert mon.rb_status() == {"要盯": 2, "有報價": 2, "只為提醒加抓": 1, "沒報價": []}
 

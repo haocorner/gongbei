@@ -204,10 +204,13 @@ def test_monitor_uses_quotes_it_already_has():
             asked.append(exch)
             return b"", [{"c": "1234", "z": "98", "y": "100", "v": "10", "o": "100", "h": "100", "l": "98"}]
     at = lambda h, m: (lambda: datetime(2026, 12, 30, h, m, tzinfo=TZ))
-    live.scan_universe(mon, M(), [["tse_1234.tw"]], at(10, 0), live.new_scan())
+    now = [at(10, 0)()]
+    sc = live.Scanner(mon, M(), [["tse_1234.tw"]], lambda: now[0], live.new_scan())
+    sc.pump(), sc.pump()                                   # 問、收
     assert len(asked) == 1 and [k for k, _ in mon.rb_new] == ["rb_support"]
-    live.scan_universe(mon, M(), [["tse_1234.tw"]], at(10, 1), live.new_scan())
-    assert len(mon.rb_new) == 1
+    now[0] = at(10, 1)()
+    sc.pump(), sc.pump()
+    assert len(asked) == 2 and len(mon.rb_new) == 1
     mon.rb_check({"code": "1234", "z": 80, "y": 100}, at(13, 26)().timestamp())
     assert len(mon.rb_new) == 1
 

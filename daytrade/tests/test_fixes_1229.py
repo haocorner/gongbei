@@ -3,7 +3,7 @@ import json
 import socket
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -19,6 +19,7 @@ def test_scan_asks_in_parallel_and_keeps_signals_on_one_thread():
 
     class M:
         PARALLEL = 3
+        fetch = None
 
         def fetch_once(self, chunk):
             with lock:
@@ -30,15 +31,14 @@ def test_scan_asks_in_parallel_and_keeps_signals_on_one_thread():
             return b"", [{"c": c, "z": "101", "v": "5", "y": "100", "o": "100", "h": "101", "l": "100"} for c in chunk]
     mon, scan = live.Monitor({}, live.live_cfg({})), live.new_scan()
     mon.flow = lambda q, ts: used.append(threading.get_ident()) or seen.append(q["code"])
-    live.scan_universe(mon, _all(M), [["A"], ["B"], ["C"]], lambda: datetime(2026, 12, 29, 10, 0, tzinfo=TZ), scan)
+    clock = [datetime(2026, 12, 29, 10, 0, tzinfo=TZ)]
+    sc, stop = live.Scanner(mon, M(), [["A"], ["B"], ["C"]], lambda: clock[0], scan), time.monotonic() + 5
+    while len(seen) < 3 and time.monotonic() < stop:
+        sc.pump()
+        clock[0] += timedelta(seconds=30 if len(sc.busy) < 3 and not seen else 0)
+        time.sleep(0.01)
+    sc.close()
     assert state["max"] == 3 and sorted(seen) == ["A", "B", "C"] and set(used) == {main}
-    assert scan["failed_chunks"] == 0
-
-
-def _all(cls):
-    m = cls()
-    m.fetch = m.fetch_once
-    return m
 
 
 def test_parallel_requests_keep_the_same_pace_and_own_connection():
@@ -56,10 +56,9 @@ def test_parallel_requests_keep_the_same_pace_and_own_connection():
             with lock:
                 ops.discard(self)
             raise TimeoutError("timed out")
-    m.op = Op()
     while not m.idle.empty():
         m.idle.get()
-    for op in (Op(), Op(), None):
+    for op in (Op(), Op(), Op()):
         m.idle.put(op)
     ts = [threading.Thread(target=lambda: pytest.raises(TimeoutError, m.fetch_once, ["tse_1.tw"])) for _ in range(3)]
     [t.start() for t in ts]
