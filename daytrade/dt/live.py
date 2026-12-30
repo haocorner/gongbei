@@ -1379,6 +1379,7 @@ def load_day(mon, day):
     mon.events = list(doc.get("events") or [])
     _load_seal(mon, doc)
     mon.preopen = doc.get("preopen")
+    mon.dc_status = doc.get("dcStatus")
     for e in mon.events:   # 全市場訊號的「每檔每天次數／冷卻」也接回來，避免重啟後同一檔重發
         u, code = None, e.get("code")
         if code and e.get("type") in ("pick", "flow", "streak"):
@@ -1437,6 +1438,8 @@ def write_events(mon, day, ts=None):
             if getattr(mon, "seal", None):
                 doc["seal"] = {c: {"sealTime": v["sealTime"], "openCnt": v["openCnt"]}
                                for c, v in mon.seal.items() if v.get("sealTime")}
+            if getattr(mon, "dc_status", None):
+                doc["dcStatus"] = mon.dc_status   # Discord 狀態訊息的編號：重啟後接著改同一則
             if getattr(mon, "preopen", None):
                 doc["preopen"] = mon.preopen   # 開盤前報告（網站今日盤勢顯示）
             json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
@@ -2191,11 +2194,11 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     if run.failed_critical():
         dc_send("⚠️ 即時監控啟動失敗：連不上 MIS，請看除錯報告 debug-live.html", stats)
         return finish(run, stats)
-    dc_send(("⚠️ 注意：候選不是今天的（picks.json 日期 " + str(picks.get("tradeDate")) + "）\n" if stale else "") +
+    head = (("⚠️ 注意：候選不是今天的（picks.json 日期 " + str(picks.get("tradeDate")) + "）\n" if stale else "") +
             f"📡 即時監控啟動：{len(T)} 檔（做多 {sum(1 for t in T.values() if t['side'] == 'long')}、做空 "
             f"{sum(1 for t in T.values() if t['side'] == 'short')}、自訂 {sum(1 for t in T.values() if not t['side'])}），"
             f"到 {lc['end']}。通知：接近進場／進場／停損／目標、漲跌幅 ±{'/'.join(map(str, lc['pct_steps']))}%、"
-            f"{lc['big_window_sec']}秒大額成交與委買賣大單（門檻依各檔均量調整）；做多策略 09:05 後、做空訊號 09:15 後。" + observe_note(cfg) + ("；全市場大單打入（多／空）約每分鐘掃一次" + ("；09:10～12:30 盤中選股訊號（量比 ≥ 3＋主動買賣一面倒）" if lc["pick"] else "") + "。" if lc["flow"] and uni_chunks else ""), stats)
+            f"{lc['big_window_sec']}秒大額成交與委買賣大單（門檻依各檔均量調整）；做多策略 09:05 後、做空訊號 09:15 後。" + observe_note(cfg) + ("；全市場大單打入（多／空）約每分鐘掃一次" + ("；09:10～12:30 盤中選股訊號（量比 ≥ 3＋主動買賣一面倒）" if lc["pick"] else "") + "。" if lc["flow"] and uni_chunks else ""))
     last_report, quiet_polls, streak, alerted = now_fn(), 0, 0, False
     overnight_batch = OvernightBatch()
     on_prev = prev_overnight(today.strftime("%Y-%m-%d")) if (cfg.get("overnight") or {}).get("exit_notify", True) else None
@@ -2206,6 +2209,9 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     scan = new_scan()
     scanner = Scanner(mon, mis, uni_chunks, now_fn, scan, lc["scan_sec"]) if uni_chunks else None
     asker = ThreadPoolExecutor(1) if hasattr(mis, "fetch_once") else Inline()
+    card = StatusCard(mon, scanner, stats, head, today.strftime("%Y-%m-%d"))
+    if not card.push(now_fn().timestamp()):
+        dc_send(head, stats)
 
     def push_scan():
         """收掃描結果；有符合的當下就推，不等其他批或下一輪。"""
@@ -2239,7 +2245,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             push_rb()
 
     def push_now(text, r, **kw):
-        if dc_send(text, stats, **kw):
+        if dc_send(text + "\n" + r["times"], stats, **kw):
             scan["lag"].append(now_fn().timestamp() - r["ts"])
         print("🔔", text)
 
@@ -2404,6 +2410,8 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
                 dc_send(text, stats, event="overnight")
                 print("🔔", text)
             write_events(mon, today.strftime("%Y-%m-%d"), ts)   # 每輪更新即時指數檔，網站輪詢讀取
+        if card.mon.dc_status["id"] and now_fn().timestamp() >= card.next:
+            bg(card.push, now_fn().timestamp())
         if (now_fn() - last_report).total_seconds() > lc["report_every_min"] * 60:
             last_report = now_fn()
             stats["scan"], stats["mis"] = scan_summary(scan), mis.summary() if hasattr(mis, "summary") else None
@@ -2417,7 +2425,9 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             sleep(min(TICK, left))
     if scanner:
         scanner.close()
-    asker.shutdown(wait=False)
+    asker.shutdown(wait=True)
+    if mon.dc_status["id"]:
+        card.push(now_fn().timestamp(), closed=True)
     try:
         fe, pe, se = mon.flow_eval(), mon.flow_eval("pick"), mon.flow_eval("streak")
         ge = mon.flow_eval("sig")   # 策略訊號（sig 十類）結算入 signals（2026-12-23 稽核修復）
@@ -2499,7 +2509,7 @@ class Scanner:
         self.fetch, self.width = getattr(mis, "fetch_once", None) or mis.fetch, getattr(mis, "PARALLEL", 1)
         self.pool = pool or (ThreadPoolExecutor(self.width) if self.width > 1 else Inline())
         self.due, self.retry, self.ok, self.busy = {}, {}, {}, {}   # 每批：該更新的時間、最早可補問的時間、上次成功時間；busy：{future: 批號}
-        self.next_at, self.streak, self.refusals, self.data_t = 0.0, 0, 0, ""
+        self.next_at, self.streak, self.refusals, self.data_t, self.start = 0.0, 0, 0, "", 0.0
 
     def _ask(self, chunk):
         _raw, arr = self.fetch(chunk)
@@ -2546,6 +2556,7 @@ class Scanner:
         """收回已經抓到的、送出該問的；不會等待。回傳這次抓到的每一批。"""
         now, got = self.now_fn().timestamp(), []
         if not self.due:
+            self.start = now
             self.due = {i: now + i * self.every / len(self.chunks) for i in range(len(self.chunks))}
         for fut in [f for f in self.busy if f.done()]:
             r = self._done(self.busy.pop(fut), fut, now)
@@ -2571,6 +2582,51 @@ def hms(ts):
 
 def times_line(last, data_t, nxt):
     return f"🕐 最後掃描 {hms(last)}｜資料更新 {data_t or '—'}｜下次掃描 {hms(nxt)}"
+
+
+class StatusCard:
+    """「監控啟動」那則訊息每分鐘改一次內容，顯示最後掃描、資料更新、下次掃描時間。改內容不會跳通知，一天還是只有這一則。"""
+    EVERY, MAX_NEW = 60, 3   # 幾秒改一次；訊息被刪掉時一天最多重發幾次
+
+    def __init__(self, mon, scanner, stats, head, day):
+        self.mon, self.sc, self.stats, self.head, self.next = mon, scanner, stats, head, 0.0
+        if (getattr(mon, "dc_status", None) or {}).get("date") != day:
+            mon.dc_status = {"date": day, "id": None, "new": 0}
+
+    def text(self, now, closed=False):
+        ok, L = self.sc.ok if self.sc else {}, []
+        if ok:
+            last = max(ok.values())
+            old = now - (min(ok.values()) if len(ok) == len(self.sc.chunks) else self.sc.start)
+            slow = sum(len(c) for i, c in enumerate(self.sc.chunks) if now - ok.get(i, self.sc.start) > 150)
+            L = [f"最後掃描 **{hms(last)}**（<t:{int(last)}:R>）", f"資料更新 **{self.sc.data_t or '—'}**",
+                 "下次掃描 " + ("**已收盤**" if closed else f"**{hms(max(now, min(self.sc.due.values())))}**")]
+            if not closed:
+                L.append(f"⚠️ {slow} 檔超過 150 秒沒更新，這些股票的大單訊號會漏" if slow else f"全部 {sum(map(len, self.sc.chunks))} 檔都在 {round(old)} 秒內更新過")
+        return "\n".join(L + ([""] if L else []) + [self.head])
+
+    def push(self, now, closed=False):
+        """回傳有沒有這則訊息可用；沒設定 webhook 或被篩選關掉就回 False，由原本的推播方式處理。"""
+        self.next = now + self.EVERY
+        cat, label, url = output.dc_route("report")
+        st = self.mon.dc_status
+        if not url or not nf.allow(nf.load_filter(), "system"):
+            return False
+        text = output.dc_tag(self.text(now, closed), cat, url=url)
+        try:
+            new = not st["id"]
+            if new and st["new"] >= self.MAX_NEW:
+                return False
+            st["id"] = output.upsert_message(text, url, label, st["id"])
+            if new:
+                st["new"] += 1
+                self.stats["sent"] += 1
+            return True
+        except Exception as ex:  # noqa: BLE001  顯示用的，失敗不影響監控
+            if getattr(ex, "code", None) == 404:
+                st["id"] = None                              # 訊息被刪了：下次重發一則
+            self.stats["last_dc_error"] = redact(repr(ex))[:200]
+            return False
 
 
 def scan_summary(scan):
