@@ -45,7 +45,7 @@ def test_event_inference(monkeypatch):
     live.dc_send("📈 盤中反彈訊號（初步反彈）", st)          # 未建反彈 secret → ⚡當沖(URL) 帶標籤
     live.dc_send("📡 即時監控啟動：10 檔", st)
     assert [u for _t, _n, u in sent] == ["https://discord.com/api/webhooks/big", "https://discord.com/api/webhooks/on", "https://discord.com/api/webhooks/main", "https://discord.com/api/webhooks/main"]
-    assert sent[2][0].startswith("【📈反彈訊號】") and sent[3][0].startswith("【📋盤前盤後】")
+    assert sent[2][0].startswith("【📈反彈訊號】") and sent[3][0].startswith("【📋盤前摘要提醒】")
 
 
 def test_legacy_webhooks_reused(monkeypatch):
@@ -89,7 +89,7 @@ def test_no_webhook_skips(monkeypatch):
 def test_route_labels():
     assert [output.DC_CATEGORIES[c][0] for c in
             ("daytrade", "watch", "big", "rebound", "overnight", "report")] == \
-        ["⚡當沖", "⭐我的追蹤", "💥大單訊號", "📈反彈訊號", "🌙隔日沖", "📋盤前盤後"]
+        ["⚡當沖", "⭐我的追蹤", "💥大單訊號", "📈反彈訊號", "🌙隔日沖", "📋盤前摘要提醒"]
 
 
 def test_webhook_only_even_with_bot_token(monkeypatch):
@@ -126,7 +126,7 @@ def test_daytrade_url_maintained_report_new_no_key(monkeypatch):
     live.dc_send("🎯 進場", st, category="daytrade")
     live.dc_send("📋 盤前報告", st, category="report")
     assert [u for _t, _n, u in sent] == ["https://discord.com/api/webhooks/main", "https://discord.com/api/webhooks/main"]
-    assert sent[1][0].startswith("【📋盤前盤後】")
+    assert sent[1][0].startswith("【📋盤前摘要提醒】")
     monkeypatch.setenv("DISCORD_WEBHOOK_REPORT", "https://discord.com/api/webhooks/report")
     live.dc_send("📋 盤前報告", st, category="report")
     live.dc_send("🎯 進場", st, category="daytrade")

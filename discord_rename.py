@@ -8,11 +8,15 @@ webhook 只做六分類推播與測試，一頻道一則（本檔 send_tests 只
 Token 只從環境變數 DISCORD_BOT_TOKEN 讀（GitHub Actions secret），
 不寫入檔案、不印出。改名清單（2026-12-23 定版）：
   追蹤* -> ⭐-我的追蹤 / 一般 -> ⚡-當沖 / 大單 -> 💥-大單訊號
-  反彈 -> 📈-反彈訊號 / 隔日沖 -> 🌙-隔日沖 / 缺 📋-盤前盤後 則新建
+  反彈 -> 📈-反彈訊號 / 隔日沖 -> 🌙-隔日沖
+  📋-盤前盤後 -> 📋-盤前摘要提醒（改名保留既有 webhook 綁定）
+  缺 📝-盤後檢討追蹤 / 📊-檢視績效-追蹤影子 則新建（2026-12-30 使用者定版）
 
-頻道調整（2026-12-23 12:45 使用者截圖定版）：
-  📋-盤前盤後 移進 ⚡-當沖 所在分類，排 🌙-隔日沖 之後：
-  ⚡-當沖 -> 💥-大單訊號 -> 📈-反彈訊號 -> 🌙-隔日沖 -> 📋-盤前盤後 連續。
+頻道調整（2026-12-30 使用者定版，取代 2026-12-23 排序）：
+  報告三頻道移進 📌-公杯會入口 分類，排客服面板之後：
+  📢-公告 -> 💌-客服專區 -> 👩‍💼-ai客服助理 -> 📋-盤前摘要提醒
+  -> 📝-盤後檢討追蹤 -> 📊-檢視績效-追蹤影子。
+  ⚡ 分類內連續：⚡-當沖 -> 💥-大單訊號 -> 📈-反彈訊號 -> 🌙-隔日沖。
   刪除語音頻道「一般」（type=2）；其「語音頻道」分類變空則一併刪除。
 彩球是另外的專案、⭐-我的追蹤 在個股追蹤通知分類：兩者不動。
 已搬好/已刪則跳過（冪等，可重跑）。最後對六分類頻道各發一則 webhook
@@ -39,23 +43,30 @@ RENAME = [
     (("大單",), "💥-大單訊號"),
     (("反彈",), "📈-反彈訊號"),
     (("隔日沖",), "🌙-隔日沖"),
+    (("盤前盤後",), "📋-盤前摘要提醒"),  # 改名保留 webhook 綁定（2026-12-30）
 ]
-CREATE_IF_MISSING = "📋-盤前盤後"
-TARGETS = {t for _, t in RENAME} | {CREATE_IF_MISSING}
+CREATE_CHANNELS = ["📋-盤前摘要提醒", "📝-盤後檢討追蹤",
+                   "📊-檢視績效-追蹤影子"]  # 缺則新建，移入口分類
+CREATE_IF_MISSING = CREATE_CHANNELS[0]
+TARGETS = {t for _, t in RENAME} | set(CREATE_CHANNELS)
 SEQUENCE = ["⚡-當沖", "💥-大單訊號", "📈-反彈訊號",
-            "🌙-隔日沖", "📋-盤前盤後"]  # ⚡ 所在分類內的連續順序
+            "🌙-隔日沖"]  # ⚡ 所在分類內的連續順序
+ENTRY_REPORT_SEQUENCE = list(CREATE_CHANNELS)  # 入口分類內排面板之後
 PROTECTED = ("⭐-我的追蹤",)  # 不動；彩球（另外專案）以關鍵字判斷不動
 PROTECTED_KEYWORD = "彩球"
 DELETE_VOICE_NAME = "一般"  # 只刪 type=2 且名為「一般」的語音頻道
 DELETE_EMPTY_CATEGORY_KEYWORD = "語音頻道"
-# 六分類頻道 -> webhook env（測試只發 webhook 一則，不機器人直發）
+# 分類頻道 -> webhook env（測試只發 webhook 一則，不機器人直發；
+# 盤後/績效影子 secret 未建時 send_tests 略過不算失敗）
 WEBHOOK_ENV = {
     "⭐-我的追蹤": "DISCORD_WEBHOOK_ALERTS",
     "⚡-當沖": "DISCORD_WEBHOOK_URL",
     "💥-大單訊號": "DISCORD_WEBHOOK_BIG",
     "📈-反彈訊號": "DISCORD_WEBHOOK_REBOUND",
     "🌙-隔日沖": "DISCORD_WEBHOOK_OVERNIGHT",
-    "📋-盤前盤後": "DISCORD_WEBHOOK_REPORT",
+    "📋-盤前摘要提醒": "DISCORD_WEBHOOK_REPORT",
+    "📝-盤後檢討追蹤": "DISCORD_WEBHOOK_REPORT_POST",
+    "📊-檢視績效-追蹤影子": "DISCORD_WEBHOOK_REPORT_PERF",
 }
 
 
@@ -87,7 +98,8 @@ def call(method, path, token, body=None):
 
 
 def plan(channels):
-    """回傳 (renames, create)：renames=[(channel, new_name)]。純函數供測試。"""
+    """回傳 (renames, creates)：renames=[(channel, new_name)]、
+    creates=[缺失待新建的報告頻道名]。純函數供測試。"""
     names = {c["name"] for c in channels}
     renames = []
     for keys, target in RENAME:
@@ -99,8 +111,8 @@ def plan(channels):
                 renames.append((c, target))
                 names.add(target)
                 break
-    create = CREATE_IF_MISSING if CREATE_IF_MISSING not in names else None
-    return renames, create
+    creates = [n for n in CREATE_CHANNELS if n not in names]
+    return renames, creates
 
 
 def _pos(c):
@@ -146,9 +158,12 @@ def display_tree(channels):
 def plan_layout(channels):
     """回傳 (moves, deletes, notes)。純函數供測試。
 
-    moves=[(channel, new_parent_id, new_position)]：把 📋-盤前盤後 跨分類
-    移進 ⚡-當沖 所在分類，分類內排 SEQUENCE 連續順序（其餘同分類頻道
-    保持相對順序排後）。只有 📋 跨分類；💥/📈/🌙 若不在該分類只回報不搬。
+    moves=[(channel, new_parent_id, new_position)]（2026-12-30 定版）：
+    ⚡ 所在分類內排 SEQUENCE 連續順序（其餘同分類頻道保持相對順序排後，
+    報告三頻道除外）；報告三頻道跨分類移進 📌-公杯會入口，排客服面板
+    之後（position 3/4/5）。💥/📈/🌙 若不在 ⚡ 分類只回報不搬；
+    入口分類不存在時報告頻道先不搬（publish_panels 建好後由
+    ensure_report_channels 補建/搬移）。
     deletes=[channel,...]：語音「一般」(type=2) 先刪，其「語音頻道」分類
     刪後變空（或本來就空）再刪分類；分類內還有其他頻道則保留分類。
     彩球、⭐-我的追蹤 不動（不進 moves/deletes）。已完成則全空（冪等）。
@@ -175,43 +190,59 @@ def plan_layout(channels):
     if not voices:
         notes.append("語音頻道「一般」不存在（已刪或本來沒有），跳過")
 
-    # --- 搬移/排序計畫：📋 進 ⚡ 分類排 SEQUENCE ---
+    # --- 搬移/排序計畫：⚡ 分類排 SEQUENCE＋報告三頻道進入口 ---
     by_name = {}
     for c in channels:
-        if c.get("type") == 0 and c["name"] in SEQUENCE and c["name"] not in by_name:
+        if c.get("type") in (0, 5) and c["name"] not in by_name:
             by_name[c["name"]] = c
+    moves = []
     anchor = by_name.get(SEQUENCE[0])
     if anchor is None:
-        return [], deletes, notes + [f"找不到 {SEQUENCE[0]}，未搬移/排序"]
-    target_parent = anchor.get("parent_id")
-
-    desired = []
-    for name in SEQUENCE:
-        c = by_name.get(name)
-        if c is None:
-            notes.append(f"排序略過缺失頻道：{name}")
-        elif name == CREATE_IF_MISSING or c.get("parent_id") == target_parent:
-            desired.append(c)  # 📋 可跨分類搬入，其餘須已在分類內
+        notes.append(f"找不到 {SEQUENCE[0]}，⚡ 分類未排序")
+    else:
+        target_parent = anchor.get("parent_id")
+        desired = []
+        for name in SEQUENCE:
+            c = by_name.get(name)
+            if c is None:
+                notes.append(f"排序略過缺失頻道：{name}")
+            elif c.get("parent_id") == target_parent:
+                desired.append(c)
+            else:
+                notes.append(f"{name} 不在 ⚡ 分類，未跨分類搬動")
+        siblings = sorted((c for c in channels
+                           if c.get("type") != 4
+                           and c.get("parent_id") == target_parent
+                           and c["id"] not in delete_ids
+                           and c["name"] not in ENTRY_REPORT_SEQUENCE
+                           and not _is_protected(c)),
+                          key=lambda c: (_pos(c), str(c["id"])))
+        desired_ids = {c["id"] for c in desired}
+        rest = [c for c in siblings if c["id"] not in desired_ids]
+        desired_seq = desired + rest
+        if [c["id"] for c in siblings] == [c["id"] for c in desired_seq] \
+                and all(_pos(c) == i for i, c in enumerate(desired_seq)):
+            notes.append("⚡ 分類順序正確，不需搬移")
         else:
-            notes.append(f"{name} 不在 ⚡ 分類，未跨分類搬動（只搬 📋）")
+            moves += [(c, target_parent, i)
+                      for i, c in enumerate(desired_seq)
+                      if c.get("parent_id") != target_parent or _pos(c) != i]
 
-    siblings = sorted((c for c in channels
-                       if c.get("type") != 4
-                       and c.get("parent_id") == target_parent
-                       and c["id"] not in delete_ids
-                       and not _is_protected(c)),
-                      key=lambda c: (_pos(c), str(c["id"])))
-    desired_ids = {c["id"] for c in desired}
-    rest = [c for c in siblings if c["id"] not in desired_ids]
-    desired_seq = desired + rest
-    if [c["id"] for c in siblings] == [c["id"] for c in desired_seq]:
-        notes.append("📋 已在 ⚡ 分類且順序正確，不需搬移")
-        return [], deletes, notes
-    moves = [(c, target_parent, i) for i, c in enumerate(desired_seq)
-             if c.get("parent_id") != target_parent or _pos(c) != i]
-    for c, parent, pos in moves:
-        if c.get("parent_id") != target_parent:
-            notes.append(f"跨分類搬移 {c['name']} -> ⚡ 所在分類 position {pos}")
+    entry = next((c for c in channels
+                  if c.get("type") == 4 and c["name"] == ENTRY_CATEGORY), None)
+    if entry is None:
+        notes.append(f"入口分類 {ENTRY_CATEGORY} 不存在，報告三頻道待面板建好後補搬")
+    else:
+        for i, name in enumerate(ENTRY_REPORT_SEQUENCE):
+            c = by_name.get(name)
+            pos = len(PANEL_CHANNELS) + i
+            if c is None:
+                notes.append(f"入口略過缺失頻道：{name}（待新建）")
+            elif c.get("parent_id") != entry["id"] or _pos(c) != pos:
+                moves.append((c, entry["id"], pos))
+                notes.append(f"跨分類搬移 {name} -> {ENTRY_CATEGORY} position {pos}")
+            else:
+                notes.append(f"{name} 已在入口 position {pos}，不需搬移")
     notes.append("彩球、⭐-我的追蹤 不動")
     return moves, deletes, notes
 
@@ -296,7 +327,7 @@ def panel_payload(kind):
             "description": ("這個頻道不留對話，需要辦事情請點下面的按鈕；"
                             "表單/建議/檢舉會開私密討論串，管理員在裡面處理。\n"
                             "📝客服表單—最常用。通知沒收到、資料異常、帳號問題\n"
-                            "⭐查我的追蹤／⚡今日候選／📋盤前盤後—回網站看即時數據\n"
+                            "⭐查我的追蹤／⚡今日候選／📋盤前摘要提醒—回網站看即時數據\n"
                             "❓常見問題—私密回覆，不洗版\n"
                             "💡建議／🚨檢舉—開私密討論串通知管理員"),
             "color": 0x5865F2,
@@ -309,7 +340,7 @@ def panel_payload(kind):
                 _btn("今日候選", "gongbei:candidates", 2, "⚡"),
             ]},
             {"type": 1, "components": [
-                _btn("盤前盤後", "gongbei:report", 2, "📋"),
+                _btn("盤前摘要", "gongbei:report", 2, "📋"),
                 _btn("常見問題 FAQ", "gongbei:faq", 2, "❓"),
                 _btn("建議", "gongbei:suggest", 3, "💡"),
             ]},
@@ -457,8 +488,42 @@ def publish_panels(token, guild, channels, bot_id):
     return failed
 
 
+def ensure_report_channels(token, guild, channels):
+    """報告三頻道補建/搬進入口分類排面板之後（position 3/4/5）。回傳失敗數。
+
+    publish_panels 之後呼叫（入口分類已存在）。已就位不 PATCH（冪等）；
+    新建頻道不設唯讀 overwrite（webhook 推播、使用者可看可聊）。
+    """
+    entry = next((c for c in channels
+                  if c.get("type") == 4 and c["name"] == ENTRY_CATEGORY), None)
+    if entry is None:
+        print(f"入口分類 {ENTRY_CATEGORY} 不存在，報告三頻道未補建/搬移")
+        return 1
+    by_name = {c["name"]: c for c in channels if c.get("type") in (0, 5)}
+    failed = 0
+    for i, name in enumerate(ENTRY_REPORT_SEQUENCE):
+        pos = len(PANEL_CHANNELS) + i
+        chan = by_name.get(name)
+        if chan is None:
+            s, _ = call("POST", f"/guilds/{guild['id']}/channels", token,
+                        {"name": name, "type": 0,
+                         "parent_id": entry["id"], "position": pos})
+            print(f"新建報告頻道 {name}（入口 position {pos}）：HTTP {s}")
+            failed += s not in (200, 201)
+        elif chan.get("parent_id") != entry["id"] or _pos(chan) != pos:
+            s, _ = call("PATCH", f"/channels/{chan['id']}", token,
+                        {"parent_id": entry["id"], "position": pos,
+                         "lock_permissions": False})
+            print(f"搬移報告頻道 {name} -> 入口 position {pos}：HTTP {s}")
+            failed += s != 200
+        else:
+            print(f"報告頻道 {name} 已在入口 position {pos}，跳過")
+        time.sleep(1)
+    return failed
+
+
 def send_tests(channels):
-    """六分類頻道各發一則 webhook 測試（只發 webhook，不機器人直發，
+    """分類頻道各發一則 webhook 測試（只發 webhook，不機器人直發，
     避免每頻道重複兩則；正式推播已定版 webhook）。回傳失敗數，網址不印出。"""
     failed = 0
     by_name = {c["name"]: c for c in channels if c.get("type") == 0}
@@ -497,11 +562,11 @@ def send_tests(channels):
                 except Exception as e:  # URLError/ValueError/Timeout 等
                     print(f"測試 {name} webhook（{env}）：失敗（{type(e).__name__}）")
                     failed += 1
-        except Exception as e:  # 最外層保險，確保六頻道都測到
+        except Exception as e:  # 最外層保險，確保各頻道都測到
             print(f"測試 {name}：未預期錯誤（{type(e).__name__}），標記失敗續測")
             failed += 1
         time.sleep(1)
-    print(f"六分類測試完成：失敗 {failed} 項")
+    print(f"分類測試完成：失敗 {failed} 項")
     return failed
 
 
@@ -536,26 +601,26 @@ def main():
         print("找不到含追蹤/一般/大單等頻道的伺服器，未做任何變更")
         return 1
     guild, channels = chosen
-    renames, create = plan(channels)
+    renames, creates = plan(channels)
     failed = 0
     for c, target in renames:
         s, _ = call("PATCH", f"/channels/{c['id']}", token, {"name": target})
         print(f"改名 {c['name']} -> {target}：HTTP {s}")
         failed += s != 200
         time.sleep(1)
-    if create:
-        # 新建在 ⚡-當沖 所在分類（或其改名前身），排序才連續；不要建進 ⭐ 分類
-        renamed_to = {c["id"]: t for c, t in renames}
-        parent = next((c.get("parent_id") for c in channels
-                       if c.get("type") == 0
-                       and (c["name"] == "⚡-當沖" or renamed_to.get(c["id"]) == "⚡-當沖")),
-                      None)
-        body = {"name": create, "type": 0}
-        if parent:
-            body["parent_id"] = parent
+    # 報告三頻道缺失先新建（入口分類若已存在直接建進去排面板之後，
+    # 不存在先建無分類，publish_panels 建好入口後 ensure 再搬入）
+    entry = next((c for c in channels
+                  if c.get("type") == 4 and c["name"] == ENTRY_CATEGORY), None)
+    for name in creates:
+        body = {"name": name, "type": 0}
+        if entry:
+            body["parent_id"] = entry["id"]
+            body["position"] = len(PANEL_CHANNELS) + ENTRY_REPORT_SEQUENCE.index(name)
         s, _ = call("POST", f"/guilds/{guild['id']}/channels", token, body)
-        print(f"新建 {create}：HTTP {s}")
+        print(f"新建 {name}：HTTP {s}")
         failed += s not in (200, 201)
+        time.sleep(1)
 
     # 調整：重讀頻道（改名/新建後），log 調整前樹 -> 搬移/刪除 -> 調整後樹
     s, chans = call("GET", f"/guilds/{guild['id']}/channels", token)
@@ -585,7 +650,14 @@ def main():
     if s == 200:
         print("調整後頻道樹:\n" + display_tree(chans))
         failed += publish_panels(token, guild, chans, me.get("id"))
-        failed += send_tests(chans)
+        # 入口分類/面板就位後，報告三頻道補建/搬入排面板之後，再測 webhook
+        s, chans = call("GET", f"/guilds/{guild['id']}/channels", token)
+        if s == 200:
+            failed += ensure_report_channels(token, guild, chans)
+            s, chans = call("GET", f"/guilds/{guild['id']}/channels", token)
+        if s == 200:
+            print("最終頻道樹:\n" + display_tree(chans))
+            failed += send_tests(chans)
     return 1 if failed else 0
 
 

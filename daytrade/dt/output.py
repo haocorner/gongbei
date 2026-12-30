@@ -160,7 +160,9 @@ def _chunks(text, limit=1900):
 # Discord 分類（2026-12-23 使用者定版，簡化不細分）：每則只進一個頻道，不重複推。
 # 不折騰定版（2026-12-23 使用者）：⚡當沖維持現有 DISCORD_WEBHOOK_URL
 # （原舊一般 webhook 就綁在現 ⚡-當沖 頻道，不建 KEY、不換 URL；KEY 若有可優先但不要求）；
-# 📋盤前盤後是新頻道，用新的 DISCORD_WEBHOOK_REPORT，沒設先備援 URL（⚡）帶標籤不漏。
+# 2026-12-30 使用者定版：報告拆三類移入口分類——📋盤前摘要提醒（舊📋盤前盤後改名，
+# 沿用 DISCORD_WEBHOOK_REPORT 不換 webhook）、📝盤後檢討追蹤（REPORT_POST）、
+# 📊檢視績效-追蹤影子（REPORT_PERF）；新 secret 未建前備援 REPORT 再備援 URL（⚡）帶標籤不漏。
 # ⭐ALERTS、💥BIG、📈REBOUND、🌙OVERNIGHT 各用對應 secret，未填先進 ⚡（URL）帶分類標籤。
 DC_CATEGORIES = {
     "daytrade": ("⚡當沖", ("DISCORD_WEBHOOK_URL",)),
@@ -168,7 +170,9 @@ DC_CATEGORIES = {
     "big": ("💥大單訊號", ("DISCORD_WEBHOOK_BIG", "DISCORD_WEBHOOK_URL")),
     "rebound": ("📈反彈訊號", ("DISCORD_WEBHOOK_REBOUND", "DISCORD_WEBHOOK_URL")),
     "overnight": ("🌙隔日沖", ("DISCORD_WEBHOOK_OVERNIGHT", "DISCORD_WEBHOOK_URL")),
-    "report": ("📋盤前盤後", ("DISCORD_WEBHOOK_REPORT", "DISCORD_WEBHOOK_URL")),  # REPORT 新建；沒設備援 ⚡(URL) 帶標籤
+    "report": ("📋盤前摘要提醒", ("DISCORD_WEBHOOK_REPORT", "DISCORD_WEBHOOK_URL")),
+    "report_post": ("📝盤後檢討追蹤", ("DISCORD_WEBHOOK_REPORT_POST", "DISCORD_WEBHOOK_REPORT", "DISCORD_WEBHOOK_URL")),
+    "report_perf": ("📊檢視績效-追蹤影子", ("DISCORD_WEBHOOK_REPORT_PERF", "DISCORD_WEBHOOK_REPORT", "DISCORD_WEBHOOK_URL")),
 }
 _EVENT_CATEGORY = {
     "candidate_entry": "daytrade", "candidate_stop": "daytrade", "candidate_target": "daytrade",
@@ -186,7 +190,16 @@ def dc_category(category=None, event=None, text=""):
     if event in _EVENT_CATEGORY:
         return _EVENT_CATEGORY[event]
     t = text or ""
-    if any(k in t for k in ("即時監控啟動", "即時監控結束", "即時監控：", "訊號結果")):
+    # 報告三類先判斷（2026-12-30）：內文常提到大單/隔日沖/反彈，先判才不誤進交易頻道。
+    # 盤後只認明確詞組，不認裸「盤後」（隔日沖名單有「盤後定價交易」）。
+    if any(k in t for k in ("檢視績效", "追蹤影子", "績效追蹤", "影子追蹤",
+                            "週檢討", "反彈追蹤", "主題追蹤", "題材追蹤")):
+        return "report_perf"
+    if any(k in t for k in ("盤後檢討追蹤", "盤後檢討", "盤後檢查", "盤後報告", "【盤後")):
+        return "report_post"
+    if any(k in t for k in ("盤前摘要提醒", "盤前檢查", "盤中摘要", "盤前報告", "盤前",
+                            "即時監控啟動", "即時監控結束", "即時監控：", "訊號結果",
+                            "系統自檢", "除錯")):
         return "report"   # 內文會提到「大單」「大額成交」，要先判斷（2026-12-29：啟動／結束一直跑到💥大單訊號）
     if "盤中反彈訊號" in t:
         return "rebound"
@@ -196,8 +209,6 @@ def dc_category(category=None, event=None, text=""):
         return "big"
     if "到價" in t or "關鍵價位" in t:
         return "watch"
-    if any(k in t for k in ("盤前", "系統自檢", "除錯")):
-        return "report"
     return "daytrade"
 
 
