@@ -1990,7 +1990,7 @@ class GapWatch:
         new = []
         for u in wait:
             q = qs.get(u["symbol"]) or {}
-            z, lo = q.get("z"), q.get("l")
+            z, lo = None if q.get("est") else q.get("z"), q.get("l")   # 買賣中間價不是成交價，不能拿來觸發
             if (z and z <= u["prevClose"]) or (lo and lo <= u["prevClose"]):
                 new.append({**u, "entry": u["prevClose"], "px": z})
         new = new[:room]
@@ -2137,7 +2137,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
         # 台指期 08:45 開盤：等待期間先抓期貨分K寫即時檔，開盤立即更新
         fut_open = hm("08:45", today)
         run.note(f"等到 {lc['start']} 才開始個股監控；08:45 起先更新台指期")
-        sent_preopen = False
+        sent_preopen = (getattr(mon, "preopen", None) or {}).get("date") == today.strftime("%Y-%m-%d")   # 開盤前重啟：報告已發過就不再發一次
         while now_fn() < start:
             if now_fn() >= fut_open and not sent_preopen:
                 sent_preopen = True

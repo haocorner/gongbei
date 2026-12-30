@@ -103,6 +103,16 @@ def slot_for(now, schedule=""):
     return "morning" if h < 12 else ("afternoon" if h < 17 else "evening")
 
 
+def check_time(slot, now):
+    """排程晚到時，要用哪個時間點檢查（2026-12-30：12/29 19:47 的自檢隔天 03:11 才跑，拿隔天的標準檢查，誤報 4 個問題）。
+    下午、晚上的檢查過了午夜才跑＝檢查前一天；前一天的狀況已經看不到（早上更新過了）或早上的檢查拖到收盤後，回 None 不檢查。"""
+    if slot == "morning":
+        return now if (now.hour, now.minute) < (13, 30) else None
+    if now.hour >= 12:
+        return now
+    return at((now - timedelta(days=1)).strftime("%Y-%m-%d"), "23:59") if now.hour < 5 else None
+
+
 def window_start(slot, today, cfg):
     """失敗 run 要列的起點：上一個檢查時段（避免同一個失敗每次都重報）。"""
     if slot == "morning":
@@ -127,7 +137,7 @@ def fetch_runs(repo, token, since):
         with urllib.request.urlopen(req, timeout=30) as r:
             runs = json.load(r).get("workflow_runs", [])
         out[wf] = [{"id": x["id"], "event": x.get("event"), "status": x.get("status"),
-                    "conclusion": x.get("conclusion"), "created": parse_ts(x.get("created_at")),
+                    "conclusion": x.get("conclusion"), "title": x.get("display_title"), "created": parse_ts(x.get("created_at")),
                     "url": x.get("html_url", "")} for x in runs]
     return out
 
@@ -286,12 +296,17 @@ def main(argv=None):
     p.add_argument("--now", help="測試用：台北時間 YYYY-MM-DDTHH:MM")
     a = p.parse_args(argv)
     now = datetime.strptime(a.now, "%Y-%m-%dT%H:%M").replace(tzinfo=TZ) if a.now else datetime.now(TZ)
+    slot = a.slot if a.slot != "auto" else slot_for(now, os.environ.get("SCHEDULE", ""))
+    late = a.slot == "auto" and bool(os.environ.get("SCHEDULE"))   # 手動指定時段的照現在時間檢查
+    now = check_time(slot, now) if late else now
+    if now is None:
+        print("排程晚到太久，這個時段已經過了，不檢查")
+        return 0
     today = now.strftime("%Y-%m-%d")
     cfg = load_json(os.path.join(HERE, "config.json")) or {}
     if not is_trading_day(today, cfg):
         print(f"{today} 休市，不檢查")
         return 0
-    slot = a.slot if a.slot != "auto" else slot_for(now, os.environ.get("SCHEDULE", ""))
     repo, token = os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GH_TOKEN", "")
     runs = fetch_runs(repo, token, window_start(slot, today, cfg) - timedelta(hours=12))
     problems, actions = evaluate(slot, now, cfg, read_state(today, prev_trading_day(today, cfg)), runs)

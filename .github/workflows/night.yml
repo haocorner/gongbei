@@ -8,11 +8,22 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write   # 接力觸發盤後更新、下一段夜盤、早上更新（relay.py）
 concurrency:
   group: dt-night
   cancel-in-progress: false
 jobs:
+  hold:
+    # 2026-12-30：收盤暫定更新完（約 13:50）會直接觸發；夜盤程式只等 35 分鐘，所以先在獨立的工作等到 14:55
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Wait until 14:55
+        run: |
+          hm=$(TZ=Asia/Taipei date +%H%M); t=$(date -d "$(TZ=Asia/Taipei date +%F) 14:55 +0800" +%s); now=$(date +%s)
+          if [ "$hm" -ge 1330 ] && [ "$now" -lt "$t" ]; then echo "等到 14:55（$(( (t - now) / 60 )) 分鐘）"; sleep $((t - now)); fi
   futnight:
+    needs: hold
     runs-on: ubuntu-latest
     timeout-minutes: 370
     steps:
@@ -28,6 +39,7 @@ jobs:
           DISCORD_WEBHOOK_REBOUND: ${{ secrets.DISCORD_WEBHOOK_REBOUND }}
           DISCORD_WEBHOOK_OVERNIGHT: ${{ secrets.DISCORD_WEBHOOK_OVERNIGHT }}
           DISCORD_WEBHOOK_REPORT: ${{ secrets.DISCORD_WEBHOOK_REPORT }}
+          GH_TOKEN: ${{ github.token }}   # 只給 relay.py 觸發盤後更新
         # 每 2 分鐘把即時檔（live_events.json，含台指期夜盤分K）推上去，網站夜盤即時更新
         run: |
           set +e   # 推送失敗只跳警告，不能中止整段夜盤監控（12/16 曾因推送撞車讓監控提早結束）
@@ -43,7 +55,9 @@ jobs:
           pid=$!
           git config user.name "dt-bot"
           git config user.email "dt-bot@users.noreply.github.com"
+          round=0
           while kill -0 $pid 2>/dev/null; do
+            round=$((round + 1)); [ $((round % 10)) -eq 0 ] && python relay.py --busy   # 約每 10 分鐘看一次 16:40／17:10／21:40 的盤後更新有沒有跑
             for i in $(seq 1 6); do kill -0 $pid 2>/dev/null || break; sleep 10; done
             kill -0 $pid 2>/dev/null || break
             if [ -f ../docs/data/live_events.json ]; then
@@ -66,3 +80,23 @@ jobs:
           name: debug-futnight
           path: docs/debug-*.html
           if-no-files-found: ignore
+  relay:
+    # 這一段結束：還在夜盤時間就接下一段；05:00 收盤後等到 06:05 觸發早上更新與推播
+    needs: futnight
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Wait until 06:05
+        run: |
+          hm=$(TZ=Asia/Taipei date +%H%M); t=$(date -d "$(TZ=Asia/Taipei date +%F) 06:05 +0800" +%s); now=$(date +%s)
+          if [ "$hm" -ge 0500 ] && [ "$now" -lt "$t" ]; then echo "等到 06:05（$(( (t - now) / 60 )) 分鐘）"; sleep $((t - now)); fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Relay
+        working-directory: daytrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python relay.py

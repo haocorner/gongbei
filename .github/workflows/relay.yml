@@ -1,0 +1,38 @@
+name: Daytrade Relay
+# 早上的保險（2026-12-30）：週一和假日隔天沒有夜盤可以接力，而定時排程會晚到好幾小時。
+# 所以提早排、自己等到 06:15，再每 10 分鐘看早上更新、盤中監控有沒有跑，沒有就觸發。不推播、不改檔案。
+on:
+  schedule:
+    - cron: "10 17 * * 0-4"   # 01:10（週一～五）
+    - cron: "10 20 * * 0-4"   # 04:10：上一個還在跑就排隊，接著看到 09:00
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: dt-relay
+  cancel-in-progress: false
+jobs:
+  morning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Relay
+        working-directory: daytrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          end=$(( $(date +%s) + 340 * 60 ))
+          t=$(date -d "$(TZ=Asia/Taipei date +%F) 06:15 +0800" +%s); now=$(date +%s)
+          if [ "$now" -lt "$t" ]; then echo "等到 06:15（$(( (t - now) / 60 )) 分鐘）"; sleep $((t - now)); fi
+          while :; do
+            git pull -q --ff-only || true   # 讀最新的 notified.json
+            python relay.py
+            [ "$(TZ=Asia/Taipei date +%H%M)" -ge 0900 ] && break
+            [ $(( $(date +%s) + 600 )) -ge "$end" ] && break
+            sleep 600
+          done
