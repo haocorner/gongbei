@@ -147,6 +147,7 @@ def test_afternoon_keeps_stocks_without_a_trade_this_second(tmp_path, monkeypatc
             return b"", out
     monkeypatch.setattr(run.live, "Mis", Mis)
     monkeypatch.setattr(run.S, "get_trading_date", lambda *a: "2026-12-29")
+    monkeypatch.setattr(run, "datetime", type("D", (datetime,), {"now": classmethod(lambda c, tz=None: datetime(2026, 12, 29, 13, 40, tzinfo=tz))}))   # 固定在那天，不然隔天起會改用今天
     monkeypatch.setattr(run, "cmd_screen", lambda *a: 0)
     monkeypatch.setattr(run, "notify_overnight", lambda *a: None)
     monkeypatch.setattr(run, "finish", lambda r, *a, **k: 0)
