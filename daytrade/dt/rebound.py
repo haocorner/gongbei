@@ -228,7 +228,7 @@ def scan(p, ext, excl, risky=(), orders=None):
         turned = x["stage"] != "base" or any((y := tech(b, i)) and y["stage"] in ("turn", "confirm") for i in range(max(80, T - TURN_MEMORY), T))
         prev = tech(b, T - 1) if b.run[T] > 80 else None
         i5, v5 = b.inst(T, 5), sum(b.v[T - 4:T + 1])
-        out["rows"].append({**brief, "sec": p.sectors.get(code, ""), "stage": x["stage"], "turned": turned, "state": state, "how": how, "plan": e,
+        out["rows"].append({**brief, "mkt": b.market, "sec": p.sectors.get(code, ""), "stage": x["stage"], "turned": turned, "state": state, "how": how, "plan": e,
                             "back": round((c - x["low"]) / (x["high"] - x["low"]) * 100), "lowDays": x["lowDays"], "low": round(x["low"] / k, 2),
                             "new": prev is None or prev["stage"] != x["stage"], "rsi": round(rsi(b.c[T - 14:T + 1])),
                             "atr": round((atr(b, T) or 0) / c * 100, 1),
@@ -306,7 +306,7 @@ def daily(st, snaps, cfg, ext, sectors, excl, disp=None, now=None):
 
 
 # ---------- 盤中到價提醒（2026-12-29 使用者要求：「到支撐或跌破壓力位推播通知」） ----------
-# 不另外抓報價：用監控名單與全清單掃描（約每分鐘一輪）本來就有的價格。每檔每個價位一天一次，開關在通知篩選。
+# 用監控名單與全清單掃描（約每分鐘一輪）的報價；不在收錄清單的（近 5 日量縮），live.py 會接在掃描清單後面一起抓（2026-12-30）。每檔每個價位一天一次，開關在通知篩選。
 PUSH = {"rb_support": ("🟢", "到支撐"), "rb_break": ("🔻", "跌破支撐"), "rb_resist": ("🚀", "突破壓力")}
 
 

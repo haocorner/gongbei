@@ -175,6 +175,7 @@ class Monitor:
         self.quotes = {}                       # 即時股價（監控名單＋網站收錄全清單）：{code: {p, chg, o, h, l, v, t}}
         self.pstat = {}                        # 盤中選股診斷：各條件擋掉幾次（寫進偵錯報告）
         self.rb, self.rb_new = {}, []         # 跌深好股名單與這一輪碰到的價位（rebound.hits）
+        self.rb_only, self.rb_seen = set(), set()   # 不在收錄清單、只為跌深好股提醒而抓報價的代號／今天真的拿到報價的跌深好股
         self.rebound_info = None               # 盤中反彈狀態（寫進 live_events 供網站顯示）
         self.seal = {}                         # 封板追蹤（影子）：{code:{sealTime,openCnt,sealed}}
         self.prof = {}                         # 同時段量能基準 {code: [每分鐘前 5 分鐘平均量（張）]}（load_profiles）
@@ -556,7 +557,14 @@ class Monitor:
         """跌深好股到支撐／跌破／突破：用本來就抓到的報價比對，不另外連線；13:25 後的集合競價不算。"""
         r = self.rb.get(q.get("code"))
         if r and 0 <= self._mins(now_ts) < self.lc["close_auction_min"]:
+            if q.get("z") and q.get("y") and not q.get("est"):
+                self.rb_seen.add(q["code"])
             self.rb_new += rebound_list.hits(r, q, self.sent)
+
+    def rb_status(self):
+        """跌深好股今天有幾檔拿到報價；沒拿到的列出來（沒報價就不可能到價提醒）。"""
+        miss = [f"{c} {r.get('name', '')}".strip() for c, r in self.rb.items() if c not in self.rb_seen]
+        return {"要盯": len(self.rb), "有報價": len(self.rb) - len(miss), "只為提醒加抓": len(self.rb_only), "沒報價": miss}
 
     def rebound(self, ts):
         """盤中大跌後反彈訊號：低點跌幅夠深、自低點反彈幅度與收復比例達門檻 → 分級通知，每級每天一次。
@@ -2151,7 +2159,13 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             mon.uinfo[s.get("code")] = {"name": s.get("name"), "x": s.get("x") or [], "dt": (s.get("e") or {}).get("dt", True),
                                         "dts": (s.get("e") or {}).get("dts", False),
                                         "avgVal": sum(t5) / len(t5) * 1e6 if t5 else None}   # t：成交值（百萬元）
+        # 跌深好股看 20 日均成交值、收錄清單看 5 日，量縮的會只在前者（12/30 有 8 檔整天沒報價）：補抓報價，只用來比對到價提醒
+        _add = {c: r for c, r in mon.rb.items() if c not in STOCKS and c not in T}
+        mon.rb_only = set(_add)
+        _codes += [f"{m}_{c}.tw" for c, r in _add.items()   # 接在最後一批後面，多半不用多開一批
+                   for m in ({"TWSE": ["tse"], "TPEX": ["otc"]}.get(r.get("mkt")) or ["tse", "otc"])]
         uni_chunks = [_codes[i:i + SCAN_BATCH] for i in range(0, len(_codes), SCAN_BATCH)]
+        run.note(f"跌深好股不在收錄清單、另外加抓報價：{len(_add)} 檔" + (f"（{'、'.join(_add)}）" if _add else ""))
         try:
             mon.prof = load_profiles(today.strftime("%Y-%m-%d"), win=lc["pick_win_sec"] // 60)
             run.note(f"同時段量能基準：{len(mon.prof)} 檔（近 5 日 1 分 K；沒有的用近 5 日均量 ÷ 54）")
@@ -2182,6 +2196,8 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
                     for chunk in uni_chunks:
                         _, arr = mis.fetch(chunk)
                         for m in arr:
+                            if m.get("c") in mon.rb_only:   # 試撮家數照舊只算收錄清單
+                                continue
                             try:
                                 z, y = float(m.get("z")), float(m.get("y"))
                             except (TypeError, ValueError):
@@ -2447,6 +2463,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             bg(card.push, now_fn().timestamp())
         if (now_fn() - last_report).total_seconds() > lc["report_every_min"] * 60:
             last_report = now_fn()
+            stats["rebound_quotes"] = mon.rb_status()
             stats["scan"], stats["mis"] = scan_summary(scan), mis.summary() if hasattr(mis, "summary") else None
             write_report(run, stats)
             write_events(mon, today.strftime("%Y-%m-%d"))
@@ -2475,6 +2492,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
     except Exception as ex:  # noqa: BLE001
         run.note(f"大單訊號結算失敗：{ex!r}"[:200])
     stats["scan"], stats["mis"] = scan_summary(scan), mis.summary() if hasattr(mis, "summary") else None
+    stats["rebound_quotes"] = mon.rb_status()
     if mon.pstat:
         run.note("盤中選股診斷：" + "、".join(f"{k} {v}" for k, v in mon.pstat.items()))
     write_events(mon, today.strftime("%Y-%m-%d"))
@@ -2573,6 +2591,9 @@ class Scanner:
         for m in arr:
             try:
                 q = parse_msg(m)
+                if q["code"] in mon.rb_only:                 # 只比對跌深好股價位，不進大單、盤中選股、隔日沖，也不算進漲跌家數
+                    mon.rb_check(q, ts)
+                    continue
                 for lst, fn in zip(out, (mon.flow, mon.pick, mon.streak, mon.overnight_entry)):
                     f = fn(q, ts)
                     if f:
