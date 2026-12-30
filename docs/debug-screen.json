@@ -1,11 +1,11 @@
 {
  "run": "screen",
- "run_id": "20261230-172232",
- "started": "2026-12-30T17:22:32.377169+08:00",
- "summary": "✅41 ⚠️5 ❌0",
+ "run_id": "20261230-214756",
+ "started": "2026-12-30T21:47:56.266682+08:00",
+ "summary": "✅45 ⚠️2 ❌0",
  "notes": [
   "附加資料：3003 檔；資料日 {'val': '2026-12-29', 'margin': '2026-12-29', 'daytrade': '2026-12-30', 'revenue': '2026-11', 'eps': '2026Q3', 'tdcc': '2026-12-24', 'tdccPrev': '2026-12-18', 'dtStat': '2026-12-30'}",
-  "處置中 11 檔、即將處置 0 檔、近期出關 13 檔、再注意一次就處置 3 檔、最新注意 0 檔"
+  "處置中 13 檔、即將處置 0 檔、近期出關 12 檔、再注意一次就處置 2 檔、最新注意 17 檔"
  ],
  "funnel": [
   [
@@ -30,35 +30,35 @@
   ],
   [
    "通過：非處置/注意",
-   38
-  ],
-  [
-   "通過：可現股當沖",
    37
   ],
   [
-   "通過：昨日未跌停",
+   "通過：可現股當沖",
    36
   ],
   [
+   "通過：昨日未跌停",
+   35
+  ],
+  [
    "通過：昨日收強",
-   20
+   19
   ],
   [
    "通過：昨日收在高檔",
-   15
+   14
   ],
   [
    "通過：三條價格可計算",
-   15
+   14
   ],
   [
    "通過：進場離漲停夠遠",
-   15
+   14
   ],
   [
    "通過：風報比",
-   14
+   13
   ],
   [
    "通過：停損距離",
@@ -90,11 +90,11 @@
   ],
   [
    "【空】通過：非處置/注意",
-   93
+   88
   ],
   [
    "【空】通過：可先賣後買當沖",
-   89
+   84
   ],
   [
    "【空】通過：轉弱型態",
@@ -126,9 +126,9 @@
    "name": "trading_date",
    "status": "ok",
    "critical": true,
-   "ms": 898,
+   "ms": 756,
    "infos": {
-    "http": "2101B application/json;charset=UTF-8",
+    "http": "2276B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261201&response=json",
     "最近交易日": "2026-12-30"
    },
@@ -174,24 +174,24 @@
    "name": "twse_punish",
    "status": "ok",
    "critical": false,
-   "ms": 1833,
+   "ms": 2236,
    "infos": {
-    "http": "12956B application/json;charset=UTF-8",
+    "http": "14317B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/announcement/punish?response=json",
     "期間不含今天（已出關或尚未開始）": [
      "6614"
     ],
     "樣本": [
      "054455",
+     "056087",
      "059421",
      "080708",
      "084083",
      "5388",
      "7765",
-     "7823",
-     "9103"
+     "7823"
     ],
-    "筆數": 8
+    "筆數": 9
    },
    "warnings": [],
    "error": null,
@@ -201,12 +201,21 @@
    "name": "twse_notice",
    "status": "ok",
    "critical": false,
-   "ms": 2103,
+   "ms": 1823,
    "infos": {
-    "http": "463B application/json;charset=UTF-8",
+    "http": "4453B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/announcement/notice?response=json&querytype=1&startDate=20261230&endDate=20261230",
-    "備註": "回傳 0 筆（stat=OK），視為名單為空",
-    "筆數": 0
+    "樣本": [
+     "030493",
+     "045188",
+     "056087",
+     "064436",
+     "079261",
+     "080045",
+     "084083",
+     "089065"
+    ],
+    "筆數": 18
    },
    "warnings": [],
    "error": null,
@@ -214,11 +223,11 @@
   },
   {
    "name": "tpex_disposal",
-   "status": "warn",
+   "status": "ok",
    "critical": false,
-   "ms": 16649,
+   "ms": 500,
    "infos": {
-    "http": "13750B application/json",
+    "http": "15919B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/tpex_disposal_information",
     "期間不含今天（已出關或尚未開始）": [
      "4198",
@@ -233,51 +242,43 @@
      "41981",
      "5212",
      "52121",
-     "53887"
+     "5353"
     ],
-    "筆數": 9
+    "筆數": 11
    },
-   "warnings": [
-    "第1次失敗 https://www.tpex.org.tw/openapi/v1/tpex_disposal_information → HTTP 525 b'{\"type\":\"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-525/\",\"title\":\"Error 525: SSL handshake failed\",\"status\":525,\"detail\":\"The SSL/TLS hand'"
-   ],
+   "warnings": [],
    "error": null,
-   "hints": [
-    "HTTP 403/429 或逾時：可能被擋雲端 IP 或請求太快 → 調高 config.request_delay；仍失敗就改用自架 runner 或本機排程。"
-   ]
+   "hints": []
   },
   {
    "name": "tpex_warning",
-   "status": "warn",
+   "status": "ok",
    "critical": false,
-   "ms": 32959,
+   "ms": 2959,
    "infos": {
-    "http": "5273B application/json",
+    "http": "10873B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/tpex_trading_warning_information",
     "樣本": [
+     "1815",
      "3081",
      "3259",
+     "3441",
      "3664",
+     "4160",
      "4174",
-     "4198",
-     "4510",
-     "5353",
-     "5490"
+     "4198"
     ],
-    "筆數": 17
+    "筆數": 26
    },
-   "warnings": [
-    "第1次失敗 https://www.tpex.org.tw/openapi/v1/tpex_trading_warning_information → TimeoutError('The read operation timed out')"
-   ],
+   "warnings": [],
    "error": null,
-   "hints": [
-    "HTTP 403/429 或逾時：可能被擋雲端 IP 或請求太快 → 調高 config.request_delay；仍失敗就改用自架 runner 或本機排程。"
-   ]
+   "hints": []
   },
   {
    "name": "full_delivery:twse",
    "status": "ok",
    "critical": false,
-   "ms": 975,
+   "ms": 1068,
    "infos": {
     "http": "873B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/fullDelivery/TWT85U?response=json",
@@ -291,7 +292,7 @@
    "name": "full_delivery:tpex",
    "status": "ok",
    "critical": false,
-   "ms": 303,
+   "ms": 3639,
    "infos": {
     "http": "4391B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
@@ -318,7 +319,7 @@
    "name": "extra:twse_valuation",
    "status": "ok",
    "critical": false,
-   "ms": 1353,
+   "ms": 1790,
    "infos": {
     "http": "117494B application/json",
     "url": "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL",
@@ -342,9 +343,9 @@
    "name": "extra:tpex_valuation",
    "status": "ok",
    "critical": false,
-   "ms": 37565,
+   "ms": 11756,
    "infos": {
-    "http": "159120B application/json",
+    "http": "159123B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis",
     "欄位對應": {
      "code": "SecuritiesCompanyCode",
@@ -354,7 +355,7 @@
      "date": "Date"
     },
     "資料日期": [
-     "2026-12-29"
+     "2026-12-30"
     ],
     "筆數": 903
    },
@@ -366,7 +367,7 @@
    "name": "extra:twse_margin",
    "status": "ok",
    "critical": false,
-   "ms": 2122,
+   "ms": 1803,
    "infos": {
     "http": "474844B application/json",
     "url": "https://openapi.twse.com.tw/v1/exchangeReport/MI_MARGN",
@@ -387,7 +388,7 @@
    "name": "extra:tpex_margin",
    "status": "ok",
    "critical": false,
-   "ms": 3510,
+   "ms": 2975,
    "infos": {
     "http": "557474B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_margin_balance",
@@ -412,7 +413,7 @@
    "name": "extra:twse_daytrade",
    "status": "ok",
    "critical": false,
-   "ms": 874,
+   "ms": 997,
    "infos": {
     "http": "88360B application/json",
     "url": "https://openapi.twse.com.tw/v1/exchangeReport/TWTB4U",
@@ -434,7 +435,7 @@
    "name": "extra:tpex_daytrade",
    "status": "ok",
    "critical": false,
-   "ms": 699,
+   "ms": 4583,
    "infos": {
     "http": "111090B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/tpex_securities",
@@ -456,7 +457,7 @@
    "name": "extra:twse_revenue",
    "status": "ok",
    "critical": false,
-   "ms": 1691,
+   "ms": 1853,
    "infos": {
     "http": "611776B application/json",
     "url": "https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
@@ -476,9 +477,9 @@
   },
   {
    "name": "extra:tpex_revenue",
-   "status": "ok",
+   "status": "warn",
    "critical": false,
-   "ms": 944,
+   "ms": 39976,
    "infos": {
     "http": "502811B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O",
@@ -492,15 +493,19 @@
     },
     "筆數": 900
    },
-   "warnings": [],
+   "warnings": [
+    "第1次失敗 https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O → TimeoutError('The read operation timed out')"
+   ],
    "error": null,
-   "hints": []
+   "hints": [
+    "HTTP 403/429 或逾時：可能被擋雲端 IP 或請求太快 → 調高 config.request_delay；仍失敗就改用自架 runner 或本機排程。"
+   ]
   },
   {
    "name": "extra:twse_eps",
    "status": "ok",
    "critical": false,
-   "ms": 1199,
+   "ms": 2126,
    "infos": {
     "http": "408227B application/json",
     "url": "https://openapi.twse.com.tw/v1/opendata/t187ap14_L",
@@ -518,9 +523,9 @@
   },
   {
    "name": "extra:tpex_eps",
-   "status": "warn",
+   "status": "ok",
    "critical": false,
-   "ms": 39845,
+   "ms": 21580,
    "infos": {
     "http": "331099B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap14_O",
@@ -532,19 +537,15 @@
     },
     "筆數": 906
    },
-   "warnings": [
-    "第1次失敗 https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap14_O → TimeoutError('The read operation timed out')"
-   ],
+   "warnings": [],
    "error": null,
-   "hints": [
-    "HTTP 403/429 或逾時：可能被擋雲端 IP 或請求太快 → 調高 config.request_delay；仍失敗就改用自架 runner 或本機排程。"
-   ]
+   "hints": []
   },
   {
    "name": "extra:twse_sector",
    "status": "ok",
    "critical": false,
-   "ms": 1730,
+   "ms": 2071,
    "infos": {
     "http": "1336263B application/json",
     "url": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
@@ -563,9 +564,9 @@
    "name": "extra:tpex_sector",
    "status": "ok",
    "critical": false,
-   "ms": 2195,
+   "ms": 2357,
    "infos": {
-    "http": "1090333B application/json",
+    "http": "1090332B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
     "欄位對應": {
      "code": "SecuritiesCompanyCode",
@@ -582,7 +583,7 @@
    "name": "extra:tdcc",
    "status": "ok",
    "critical": false,
-   "ms": 1989,
+   "ms": 2422,
    "infos": {
     "http": "2423291B text/csv; charset=UTF-8",
     "實際欄位": [
@@ -604,13 +605,13 @@
    "name": "extra:twse_daytrade_stat",
    "status": "ok",
    "critical": false,
-   "ms": 881,
+   "ms": 1484,
    "infos": {
-    "http": "33345B application/json;charset=UTF-8",
+    "http": "73090B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261230&selectType=All&response=json",
     "欄位對應": {
      "code": "證券代號",
-     "dtVol": null
+     "dtVol": "當日沖銷交易成交股數"
     },
     "筆數": 1256
    },
@@ -622,7 +623,7 @@
    "name": "overview:index:TWSE",
    "status": "ok",
    "critical": false,
-   "ms": 3776,
+   "ms": 3402,
    "infos": {
     "http": "2276B application/json;charset=UTF-8",
     "天數": 81,
@@ -636,7 +637,7 @@
    "name": "overview:index:TPEX",
    "status": "ok",
    "critical": false,
-   "ms": 9094,
+   "ms": 2563,
    "infos": {
     "http": "1930B application/json;charset=UTF-8",
     "天數": 81,
@@ -694,34 +695,30 @@
   },
   {
    "name": "overview:margin",
-   "status": "warn",
+   "status": "ok",
    "critical": false,
-   "ms": 3053,
+   "ms": 0,
    "infos": {
-    "http": "407B application/json;charset=UTF-8",
     "融資": {
      "TWSE": {
-      "lots": 8497933.0,
-      "lots0": 8543192.0,
-      "short": 217803.0,
-      "short0": 218324.0,
-      "amt": 4185.2,
-      "amt0": 4177.3,
-      "date": "2026-12-29"
+      "lots": 8533190.0,
+      "lots0": 8497930.0,
+      "short": 211361.0,
+      "short0": 217803.0,
+      "amt": 4202.7,
+      "amt0": 4185.2,
+      "date": "2026-12-30"
      },
      "TPEX": {
-      "lots": 1931350.0,
-      "lots0": 1927763.0,
-      "short": 27249.0,
-      "short0": 26637.0,
-      "date": "2026-12-29"
+      "lots": 1948785.0,
+      "lots0": 1931348.0,
+      "short": 29054.0,
+      "short0": 27249.0,
+      "date": "2026-12-30"
      }
     }
    },
-   "warnings": [
-    "TWSE 2026-12-30 融資總額沒有資料（可能還沒公布）",
-    "TPEX 2026-12-30 融資總額沒有資料（可能還沒公布）"
-   ],
+   "warnings": [],
    "error": null,
    "hints": []
   },
@@ -741,7 +738,7 @@
    "name": "overview:futures:day",
    "status": "ok",
    "critical": false,
-   "ms": 1124,
+   "ms": 1337,
    "infos": {
     "day": "TXFA7-F 300 根，最後 20261230 134459"
    },
@@ -753,9 +750,9 @@
    "name": "overview:futures:night",
    "status": "ok",
    "critical": false,
-   "ms": 508,
+   "ms": 1365,
    "infos": {
-    "night": "TXFA7-M 145 根，最後 20261230 172519"
+    "night": "TXFA7-M 406 根，最後 20261230 214954"
    },
    "warnings": [],
    "error": null,
@@ -763,22 +760,26 @@
   },
   {
    "name": "overview:exright",
-   "status": "ok",
+   "status": "warn",
    "critical": false,
-   "ms": 1521,
+   "ms": 21599,
    "infos": {
     "http": "12261B application/json",
     "筆數": 12
    },
-   "warnings": [],
+   "warnings": [
+    "第1次失敗 https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost → HTTP 525 b'{\"type\":\"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-525/\",\"title\":\"Error 525: SSL handshake failed\",\"status\":525,\"detail\":\"The SSL/TLS hand'"
+   ],
    "error": null,
-   "hints": []
+   "hints": [
+    "HTTP 403/429 或逾時：可能被擋雲端 IP 或請求太快 → 調高 config.request_delay；仍失敗就改用自架 runner 或本機排程。"
+   ]
   },
   {
    "name": "overview:fut_oi",
    "status": "ok",
    "critical": false,
-   "ms": 1171,
+   "ms": 300,
    "infos": {
     "http": "3233B application/octet-stream"
    },
@@ -790,9 +791,9 @@
    "name": "outlook:us",
    "status": "ok",
    "critical": false,
-   "ms": 8124,
+   "ms": 8088,
    "infos": {
-    "http": "7957B application/json;charset=utf-8",
+    "http": "7959B application/json;charset=utf-8",
     "檔數": 5
    },
    "warnings": [],
@@ -803,7 +804,7 @@
    "name": "outlook:taiex",
    "status": "ok",
    "critical": false,
-   "ms": 2564,
+   "ms": 2749,
    "infos": {
     "http": "2317B application/json;charset=UTF-8",
     "月份補抓": 2,
@@ -817,7 +818,7 @@
    "name": "outlook:txo",
    "status": "ok",
    "critical": false,
-   "ms": 3442,
+   "ms": 7376,
    "infos": {
     "txo解析": "原始 3119 筆，月選 1782 筆（代號月份字母：A～L 買權、M～X 賣權）",
     "txo": "ATM 39,100 跨式 2710 點，隱含波動 6.9%，到期 2027-01-20（21 天）"
@@ -830,7 +831,7 @@
    "name": "screen",
    "status": "ok",
    "critical": true,
-   "ms": 963,
+   "ms": 966,
    "infos": {
     "做空候選": [
      "6743安普新",
@@ -851,11 +852,11 @@
    "name": "disp:twse_punish",
    "status": "ok",
    "critical": false,
-   "ms": 601,
+   "ms": 793,
    "infos": {
-    "http": "12956B application/json;charset=UTF-8",
+    "http": "14317B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/announcement/punish?response=json",
-    "筆數": 9
+    "筆數": 10
    },
    "warnings": [],
    "error": null,
@@ -865,11 +866,11 @@
    "name": "disp:tpex_disposal",
    "status": "ok",
    "critical": false,
-   "ms": 561,
+   "ms": 1299,
    "infos": {
-    "http": "13750B application/json",
+    "http": "15919B application/json",
     "url": "https://www.tpex.org.tw/openapi/v1/tpex_disposal_information",
-    "筆數": 13
+    "筆數": 15
    },
    "warnings": [],
    "error": null,
@@ -879,9 +880,9 @@
    "name": "disp:twse_punish_hist",
    "status": "ok",
    "critical": false,
-   "ms": 2132,
+   "ms": 1111,
    "infos": {
-    "http": "69778B application/json;charset=UTF-8",
+    "http": "69810B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/announcement/punish?response=json&startDate=20261115&endDate=20261230",
     "筆數": 49
    },
@@ -893,7 +894,7 @@
    "name": "disp:tpex_disposal_hist",
    "status": "ok",
    "critical": false,
-   "ms": 822,
+   "ms": 561,
    "infos": {
     "http": "135460B application/json;charset=UTF-8",
     "url": "https://www.tpex.org.tw/www/zh-tw/bulletin/disposal?startDate=2026/11/15&endDate=2026/12/30&response=json",
@@ -907,11 +908,11 @@
    "name": "disp:twse_notice_hist",
    "status": "ok",
    "critical": false,
-   "ms": 1007,
+   "ms": 2283,
    "infos": {
-    "http": "160243B application/json;charset=UTF-8",
+    "http": "164257B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/announcement/notice?response=json&querytype=1&startDate=20261115&endDate=20261230",
-    "筆數": 725
+    "筆數": 743
    },
    "warnings": [],
    "error": null,
@@ -919,29 +920,25 @@
   },
   {
    "name": "disp:tpex_notice_hist",
-   "status": "warn",
+   "status": "ok",
    "critical": false,
-   "ms": 45935,
+   "ms": 325,
    "infos": {
-    "http": "196837B application/json;charset=UTF-8",
+    "http": "201814B application/json;charset=UTF-8",
     "url": "https://www.tpex.org.tw/www/zh-tw/bulletin/attention?startDate=2026/11/15&endDate=2026/12/30&response=json",
-    "筆數": 680
+    "筆數": 698
    },
-   "warnings": [
-    "第1次失敗 https://www.tpex.org.tw/www/zh-tw/bulletin/attention?startDate=2026/11/15&endDate=2026/12/30&response=json → TimeoutError('The read operation timed out')"
-   ],
+   "warnings": [],
    "error": null,
-   "hints": [
-    "HTTP 403/429 或逾時：可能被擋雲端 IP 或請求太快 → 調高 config.request_delay；仍失敗就改用自架 runner 或本機排程。"
-   ]
+   "hints": []
   },
   {
    "name": "disp:twse_risk",
    "status": "ok",
    "critical": false,
-   "ms": 998,
+   "ms": 545,
    "infos": {
-    "http": "1651B application/json;charset=UTF-8",
+    "http": "1654B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/announcement/notetrans?response=json&startDate=20261230&endDate=20261230",
     "筆數": 2
    },
@@ -953,9 +950,9 @@
    "name": "disp:tpex_risk",
    "status": "ok",
    "critical": false,
-   "ms": 746,
+   "ms": 1484,
    "infos": {
-    "http": "598B application/json;charset=UTF-8",
+    "http": "595B application/json;charset=UTF-8",
     "url": "https://www.tpex.org.tw/www/zh-tw/bulletin/warning?date=2026/12/30&response=json",
     "筆數": 2
    },
@@ -967,12 +964,12 @@
    "name": "web",
    "status": "ok",
    "critical": false,
-   "ms": 14360,
+   "ms": 15008,
    "infos": {
     "跌深好股": {
      "剛轉強": 18,
      "轉強確認": 9,
-     "止跌觀察": 52
+     "止跌觀察": 48
     },
     "盤後檢討": [
      "2026-12-30",
@@ -983,8 +980,20 @@
     ],
     "訊號績效": "13 天、21 組",
     "選股績效": "15 天、12 筆進場",
-    "九策略影子": "2026-12-30：主力潛伏 13、多頭回檔 4、箱型突破 2、相對強度 3、法人布局 21、產業輪動 3、營收獲利成長 74、超跌反轉 0",
-    "K線資料": "466 檔 × 130 天（2026-06-23～2026-12-30），stocks.json 2.1 MB"
+    "九策略影子": "2026-12-30：主力潛伏 13、多頭回檔 4、箱型突破 2、相對強度 3、法人布局 21、產業輪動 3、營收獲利成長 76、超跌反轉 0",
+    "K線資料": "470 檔 × 130 天（2026-06-23～2026-12-30），stocks.json 2.2 MB"
+   },
+   "warnings": [],
+   "error": null,
+   "hints": []
+  },
+  {
+   "name": "discord",
+   "status": "ok",
+   "critical": false,
+   "ms": 401,
+   "infos": {
+    "結果": "已送出"
    },
    "warnings": [],
    "error": null,
