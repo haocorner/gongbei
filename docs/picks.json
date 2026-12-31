@@ -1,6 +1,6 @@
 {
  "tradeDate": "2027-01-04",
- "generatedAt": "2026-12-31T17:02:13+08:00",
+ "generatedAt": "2026-12-31T17:28:39+08:00",
  "reason": null,
  "warnings": [],
  "picks": [
@@ -557,7 +557,7 @@
     "s": 0
    }
   ],
-  "night": -0.35
+  "night": -0.4
  },
  "longObserve": true,
  "shortObserve": true,
