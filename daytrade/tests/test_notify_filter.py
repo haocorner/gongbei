@@ -12,6 +12,8 @@ class TNotifyFilter(unittest.TestCase):
         self.assertFalse(nf.allow(f, "big"))
         self.assertFalse(nf.allow(f, "wall"))
         self.assertFalse(nf.allow(f, "pick_short"))
+        self.assertFalse(nf.allow(f, "flow"))      # 2026-12-31 停推
+        self.assertFalse(nf.allow(f, "streak"))
         self.assertTrue(nf.allow(f, "pick_long"))
         self.assertTrue(nf.allow(f, "candidate_entry",
                                  {"fibZone": "高檔", "volumeRatio": 0.5, "riskReward": 0.8, "biasScore": -56}))
@@ -27,8 +29,8 @@ class TNotifyFilter(unittest.TestCase):
         self.assertTrue(nf.allow(f, "candidate_entry", {}))
 
     def test_event_switch_and_broken_file(self):
-        f = nf._merge({"events": {"flow": False, "big": True}})
-        self.assertFalse(nf.allow(f, "flow"))
+        f = nf._merge({"events": {"flow": True, "big": True}})
+        self.assertTrue(nf.allow(f, "flow"))       # 要再打開，設定檔改回 true 就好
         self.assertTrue(nf.allow(f, "big"))
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             tf.write("{broken")

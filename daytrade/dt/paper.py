@@ -491,7 +491,7 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
         "sealMid": _shadow_agg([r for r in on_rows if r.get("sealTier") == "中"]),
         "sealLow": _shadow_agg([r for r in on_rows if r.get("sealTier") == "低"]),
         "sealTop5": _top5("sealQ"), "valTop5": _top5("val")})
-    try:   # 影子研究前4項（Day-type/ORB/VWAP回踩/盤中RS）：只統計不改選股推播
+    try:   # 影子研究前4項（Day-type/斐波回踩/盤中RS…）：只統計不改選股推播
         from . import research as _research, store as _store
         shadow_out["research"] = _research.build(snaps=_store.load_last(90), idx_changes=idx_changes)  # 90 日供 ETF 影子 +20 日對照
         shadow_out["mcReplay"] = _research.mc_replay(reviews)  # 蒙地卡羅重播影子（訊號統計口徑）

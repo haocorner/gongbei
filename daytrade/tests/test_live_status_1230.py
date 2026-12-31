@@ -56,8 +56,20 @@ class Mis:
         return b"{}", [{"c": "AAA", "n": "A", "z": "100", "v": "5", "y": "100", "b": "99_", "a": "101_", "t": t}]
 
 
-def test_one_status_message_is_edited_in_place(hook, tmp_path):
+def test_muted_streak_is_recorded_but_not_pushed(hook, tmp_path, monkeypatch):
+    monkeypatch.setattr(live, "_NFILT", live.nf._merge({}))        # 2026-12-31 起預設停推
     calls, _ = hook
+    clock = Clock(8, 56)
+    live.run_live(site(tmp_path), None, sleep=clock.sleep, now_fn=clock.now, mis=Mis(clock))
+    assert not [c for c in calls if "大單連買／連賣訊號" in c[2]]
+    ev = json.load(open(live.EVENTS_PATH, encoding="utf-8"))["events"]
+    assert [e for e in ev if e["type"] == "streak"]                # 網站和績效照樣有紀錄
+    assert "通知 0 則" in [c[2] for c in calls if "即時監控結束" in c[2]][-1]
+
+
+def test_one_status_message_is_edited_in_place(hook, tmp_path, monkeypatch):
+    calls, _ = hook
+    monkeypatch.setattr(live, "_NFILT", live.nf._merge({"events": {"streak": True}}))   # 測推播格式；預設停推
     clock = Clock(8, 56)
     live.run_live(site(tmp_path), None, sleep=clock.sleep, now_fn=clock.now, mis=Mis(clock))
     new = [c for c in calls if c[0] == "POST" and "即時監控啟動" in c[2]]

@@ -37,20 +37,14 @@ class TestSeal(unittest.TestCase):
 
 
 class TestResearch(unittest.TestCase):
-    def test_day_type_and_orb_vwap_rs(self):
+    def test_day_type_and_rs(self):
         from dt import research
         assert research.day_type(2.0, 0.8, 1.0) == "趨勢多"
         assert research.day_type(-2.0, 0.2, -1.0) == "趨勢空"
         assert research.day_type(0.1, 0.5, 0.0) == "震盪"
         bars = [["0900", 100, 10], ["0910", 101, 20], ["0930", 102, 30], ["1300", 105, 100]]
-        assert research.orb_trade(bars) is not None
-        assert research.orb_trade([["0900", 100, 10]]) is None
         r = research.rs_forward(bars, 100, 1.0)
         assert r and r[0] > 0
-        vw = [["0900", 100, 10], ["0920", 103, 20], ["0940", 101.5, 30],
-              ["1000", 101.6, 40], ["1100", 103, 60], ["1300", 104, 100],
-              ["1200", 103.5, 80], ["1030", 102.5, 50], ["0950", 101.7, 35], ["0935", 102, 25]]
-        assert research.vwap_pullback_trade(vw) is None or isinstance(research.vwap_pullback_trade(vw), float)
 
 
 class TestFibPullback(unittest.TestCase):

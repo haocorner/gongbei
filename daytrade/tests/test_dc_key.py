@@ -39,6 +39,7 @@ def test_event_inference(monkeypatch):
     sent = _capture(monkeypatch)
     monkeypatch.setenv("DISCORD_WEBHOOK_BIG", "https://discord.com/api/webhooks/big")
     monkeypatch.setenv("DISCORD_WEBHOOK_OVERNIGHT", "https://discord.com/api/webhooks/on")
+    monkeypatch.setattr(live, "_NFILT", live.nf._merge({"events": {"flow": True, "streak": True}}))   # 這裡只測送哪個頻道；兩項預設停推
     st = _stats()
     live.dc_send("💥 大單打入", st, event="flow")
     live.dc_send("🌙 隔日沖點位進場", st, event="overnight")
@@ -53,6 +54,7 @@ def test_legacy_webhooks_reused(monkeypatch):
     sent = _capture(monkeypatch)
     monkeypatch.setenv("DISCORD_WEBHOOK_KEY", "https://discord.com/api/webhooks/key")
     monkeypatch.setenv("DISCORD_WEBHOOK_ALERTS", "https://discord.com/api/webhooks/alerts")
+    monkeypatch.setattr(live, "_NFILT", live.nf._merge({"events": {"flow": True, "streak": True}}))   # 這裡只測送哪個頻道；兩項預設停推
     st = _stats()
     live.dc_send("🎯 進場", st, event="candidate_entry")
     live.dc_send("🔥 大單連買", st, event="streak")
