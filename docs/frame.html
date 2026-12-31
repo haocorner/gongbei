@@ -3,7 +3,7 @@
 var q=new URLSearchParams(location.search),H=+(q.get('h')||960),Z=+(q.get('z')||1);document.body.style.zoom=Z;
 try{localStorage.setItem('dt_theme',q.get('t')||'light')}catch(e){}
 var W=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
-(async function(){for(const it of (q.get('s')||'a:0:0').split(',')){
+setTimeout(async function(){for(const it of (q.get('s')||'a:0:0').split(',')){
  var p=it.split(':'),br=q.get(p[0]),f=document.createElement('iframe'),g=document.createElement('figure');
  g.setAttribute('aria-hidden','true');g.innerHTML='<figcaption>'+(p[0]==='b'?'改版前':'改版後')+'</figcaption>';f.style.height=H+'px';g.appendChild(f);document.body.appendChild(g);
  f.src='/haocorner/gongbei/'+br+'/docs/'+(p[1]==='st'?'strategies.html':'index.html');
@@ -16,5 +16,5 @@ var W=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
  f.title='ready h='+d.documentElement.scrollHeight+' w='+d.documentElement.scrollWidth+' chars='+(d.getElementById('app')||d.body).innerText.replace(/\s/g,'').length;
  g=f.parentNode;g.dataset.t=f.title;var c=g.querySelector('figcaption');if(q.get('m'))c.textContent+=' '+f.title;
  })(f,p);
-}})();
+}},2500);
 </script>
