@@ -31,7 +31,7 @@
 **不建 KEY、不換 URL**（程式 KEY 若有可優先，但不要求、沒 KEY 不算缺）。
 📋-盤前摘要提醒 由舊 📋-盤前盤後 改名，沿用 `DISCORD_WEBHOOK_REPORT` 不換 webhook；
 📝-盤後檢討追蹤 用 `DISCORD_WEBHOOK_REPORT_POST`、📊-檢視績效-追蹤影子 用
-`DISCORD_WEBHOOK_REPORT_PERF`，新 secret 未建前備援 REPORT 再備援 URL（⚡）帶標籤不漏。
+`DISCORD_WEBHOOK_REPORT_PERF`（2026-12-31 使用者已建兩 secret，workflow env 同日補齊傳入；未設時程式備援 REPORT 再備援 URL（⚡）帶標籤不漏）。
 
 | Secret | 頻道 | 狀態 |
 |---|---|---|
@@ -41,10 +41,10 @@
 | `DISCORD_WEBHOOK_REBOUND` | 📈-反彈訊號 | 已建（2026-12-23） |
 | `DISCORD_WEBHOOK_OVERNIGHT` | 🌙-隔日沖 | 已建（2026-12-23） |
 | `DISCORD_WEBHOOK_REPORT` | 📋-盤前摘要提醒（舊盤前盤後改名沿用） | 已建（2026-12-23） |
-| `DISCORD_WEBHOOK_REPORT_POST` | 📝-盤後檢討追蹤 | 待建（未建備援 REPORT） |
-| `DISCORD_WEBHOOK_REPORT_PERF` | 📊-檢視績效-追蹤影子 | 待建（未建備援 REPORT） |
+| `DISCORD_WEBHOOK_REPORT_POST` | 📝-盤後檢討追蹤 | 已建（2026-12-31） |
+| `DISCORD_WEBHOOK_REPORT_PERF` | 📊-檢視績效-追蹤影子 | 已建（2026-12-31，新 webhook） |
 
-原六分類 webhook 已建齊（報告拆分後 POST/PERF 待建，備援 REPORT）並於 2026-12-23 14:04 實測全通（各頻道 HTTP 204，失敗 0 項）。
+原六分類 webhook 已建齊（報告拆分後 POST/PERF 已於 2026-12-31 建 secret）並於 2026-12-23 14:04 實測全通（各頻道 HTTP 204，失敗 0 項）。
 
 ## 改回 webhook 推送（2026-12-23 使用者定版）
 通知一律走各分類 webhook，程式不讀 `DISCORD_BOT_TOKEN`、不機器人直推。
@@ -52,8 +52,11 @@ bot token 只保留給 `discord_rename.py` 頻道管理（改名/排序/補建/�
 測試訊息也走 webhook。live/dt/night/selfcheck 四個 workflow 不需要、也不要加 `DISCORD_BOT_TOKEN` env。
 
 ### workflow env（2026-12-23 已補齊並讀回驗證）
-live/dt/night/selfcheck 四個 workflow 已補 BIG、REBOUND、OVERNIGHT、REPORT env 行；
+live/dt/night/selfcheck 四個 workflow 已補 BIG、REBOUND、OVERNIGHT、REPORT env 行，
+2026-12-31 再補 REPORT_POST、REPORT_PERF（5 檔 6 處）；
 `discord-rename` 帶 bot token＋分類 webhook env（管理＋測試）。
+Muse 例行報告 relay：workflow `report-relay`（workflow_dispatch，category pre/post/perf
+各只用對應 secret、無跨頻道備援，secret 缺失 job 失敗）。
 
 ## 頻道排序（2026-12-30 使用者定版，取代 2026-12-23 排序）
 報告三頻道移進 📌-公杯會入口 分類，排客服面板之後：
