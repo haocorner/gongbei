@@ -53,7 +53,7 @@ details.mute>summary{color:var(--acc)}
 <div class="vts"><span class="vt warn">👻 只記錄，不影響候選與通知</span><span class="vt warn">不是買賣建議</span></div>
 <h2>要留哪些</h2><div id="keep"></div>
 <h2>各策略自己的買法</h2><div id="own"></div>
-<h2>今天符合條件</h2><div class="card"><label for="money">你有多少錢？</label> <input id="money" type="text" inputmode="numeric" value="1,000,000" autocomplete="off"> 元<p class="mute">只在這支手機上算，不會存也不會下單。下面每一檔會照策略的區間算出模擬金額、股數（零股也算）和手續費。</p></div><div id="chips" class="chips"></div><p id="desc" class="mute"></p><p class="mute">評分每個策略各自 100 分：A 85 以上、B 75～84、C 65～74、D 未滿 65。權重還沒驗證，只供參考，不會篩掉股票；跟首頁候選的 A／B／C 分級是兩套。</p><div id="list"></div>
+<h2>今天符合條件</h2><div class="card"><label for="money">你有多少錢？</label> <input id="money" type="text" inputmode="numeric" value="1,000,000" autocomplete="off"> 元<p class="mute">只在這支手機上算，不會存也不會下單。下面每一檔會照策略的區間算出模擬金額、股數（零股也算）和手續費。</p></div><div id="chips" class="chips"></div><div id="desc"></div><details class="mute"><summary>評分怎麼看</summary><p>評分每個策略各自 100 分：A 85 以上、B 75～84、C 65～74、D 未滿 65。權重還沒驗證，只供參考，不會篩掉股票；跟首頁候選的 A／B／C 分級是兩套。</p></details><div id="list"></div>
 <h2>生命週期</h2><div id="stages" class="chips"></div><div id="life"></div>
 <h2>上線後的影子績效</h2><div id="track"></div>
 <h2>上線後的模擬倉</h2><div id="acc"></div>
@@ -175,7 +175,7 @@ function picks() {
   })));
   if (cur === ALL) {
     var fresh = every.filter(function (x) { return x.fresh; }).length;
-    $("desc").textContent = D.signals.length + " 個訊號，合併後 " + every.length + " 檔" + (D.streak ? "，" + fresh + " 檔有策略今天才選中" : "") + "。被越多策略選中的排越前面，不代表比較會漲。點策略名稱看細節。" + off.map(function (k) { return D.names[k] + "已併進首頁的" + M2[k] + "，不再另外列，舊紀錄都還在。"; }).join("");
+    put("desc", [el("div", {class: "vts"}, [vt(every.length + " 檔"), D.streak ? vt("🆕 今天才選中 " + fresh + " 檔") : null, vt("排越前面不代表比較會漲", "warn")]), more("怎麼排的", [el("p", {}, D.signals.length + " 個訊號，合併後 " + every.length + " 檔" + (D.streak ? "，" + fresh + " 檔有策略今天才選中" : "") + "。被越多策略選中的排越前面，不代表比較會漲。點策略名稱看細節。" + off.map(function (k) { return D.names[k] + "已併進首頁的" + M2[k] + "，不再另外列，舊紀錄都還在。"; }).join(""))])]);
     if (!every.length) return put("list", el("p", {class: "mute"}, "今天沒有符合的股票。"));
     return limited("list", every, mergedCard);
   }
