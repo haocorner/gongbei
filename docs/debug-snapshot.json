@@ -1,8 +1,8 @@
 {
  "run": "snapshot",
- "run_id": "20261231-214229",
- "started": "2026-12-31T21:42:29.855003+08:00",
- "summary": "✅1 ⚠️0 ❌0",
+ "run_id": "20270101-060524",
+ "started": "2027-01-01T06:05:24.135457+08:00",
+ "summary": "✅0 ⚠️1 ❌0",
  "notes": [
   "2026-12-31 快照已存在且含法人資料，略過"
  ],
@@ -10,17 +10,21 @@
  "steps": [
   {
    "name": "trading_date",
-   "status": "ok",
+   "status": "warn",
    "critical": true,
-   "ms": 1116,
+   "ms": 2112,
    "infos": {
     "http": "2358B application/json;charset=UTF-8",
     "url": "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261201&response=json",
     "最近交易日": "2026-12-31"
    },
-   "warnings": [],
+   "warnings": [
+    "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20270101&response=json → 0 筆 (stat=很抱歉，沒有符合條件的資料!)"
+   ],
    "error": null,
-   "hints": []
+   "hints": [
+    "0 筆：可能資料尚未公布（法人約 16:00 後）、非交易日，或格式改版"
+   ]
   }
  ]
 }
