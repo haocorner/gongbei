@@ -28,17 +28,32 @@ th:first-child,td:first-child{text-align:left;white-space:normal;min-width:6.5em
 #bt th:nth-child(2),#keep th,td.a,td.v{text-align:left;white-space:normal;min-width:7em}
 #bt .g th,#bt .g td{padding:8px 6px;font-size:14px;text-align:right}#bt .g th:first-child,#bt .g td:first-child{text-align:left;min-width:4.5em}
 input{font:inherit;width:9.5em;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}.size{margin:6px 0;padding:6px 10px;border-left:3px solid var(--acc);background:var(--bg)}.small{font-size:15px}
-.up{color:var(--up)}.dn{color:var(--dn)}
+.up{color:var(--up)}.dn,.down{color:var(--dn)}
+:root{--down:var(--dn);--fg:var(--ink);--accent:var(--acc);--chip:color-mix(in srgb,var(--mute) 16%,transparent)}
+/* 2026-12-31 圖示化：價位尺、誤差條、標籤（跟首頁同一套樣子） */
+.ps{margin:4px 0 8px}.ps.none,.nd0{border:1px dashed var(--mute);border-radius:8px;color:var(--mute);font-size:13px;text-align:center;padding:5px}
+.pst{position:relative;height:21px}.nowb{position:absolute;bottom:3px;font-size:12px;font-weight:700;line-height:1.3;padding:0 6px;border-radius:5px;background:var(--fg);color:var(--bg);white-space:nowrap}
+.psb{position:relative;height:14px;border-radius:7px;background:var(--chip)}.psb i{position:absolute;top:0;height:100%}
+.psb .zd{background:color-mix(in srgb,var(--down) 26%,transparent);border-radius:7px 0 0 7px}.psb .zu{background:color-mix(in srgb,var(--up) 22%,transparent);border-radius:0 7px 7px 0}
+.psb .ze{background:var(--accent)}.psb .mk{width:4px;top:-3px;height:20px;border-radius:2px;margin-left:-2px;background:var(--mute)}.psb .mk.stop{background:repeating-linear-gradient(180deg,var(--fg) 0 4px,transparent 4px 6px)}
+.psb .mk.up{background:var(--up)}.psb .mk.down{background:var(--down)}.psb .mk.ch{background:none;border-left:2px dotted var(--fg);border-radius:0;width:0}
+.psb .now{width:0;height:0!important;top:-5px;margin-left:-5px;border:5px solid transparent;border-top:7px solid var(--fg);border-bottom:0}
+.pxc{display:grid;gap:5px;margin:4px 0}.pxc>div{background:var(--bg);border-radius:9px;padding:5px 7px;min-width:0;overflow-wrap:anywhere}.pxc b{font-size:15.5px;line-height:1.3}.pxc .tag{line-height:1.35}
+.vts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.vt{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:7px;background:var(--chip);white-space:nowrap}.vt.warn{background:#f59e0b2e;color:#b45309}.vt.nd{background:none;border:1px dashed var(--mute);color:var(--mute)}.vt.ok{background:color-mix(in srgb,#0ca678 18%,transparent)}
+@media (prefers-color-scheme:dark){.vt.warn{color:#fbbf24}}
+.er{display:grid;grid-template-columns:minmax(92px,auto) 1fr 66px;gap:10px;align-items:center;padding:7px 0}.er b{text-align:right}.et{position:relative;height:16px;border-radius:5px;background:var(--chip)}.et::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:2px solid var(--mute)}
+.et i{position:absolute;top:4px;height:8px;border-radius:4px;background:color-mix(in srgb,var(--acc) 38%,transparent)}.et u{position:absolute;top:1px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--acc);z-index:1}
+details.mute>summary{color:var(--acc)}
 </style>
 </head>
 <body><main>
 <p><a href="index.html">← 回公杯會</a></p>
 <h1>九策略影子紀錄</h1>
 <p id="sub" class="mute">載入中…</p>
-<div class="card"><b>只記錄，不影響候選與通知。</b><p class="mute">這裡列的是「符合條件」的股票，不是買賣建議。每個策略過去有沒有比較好，看下面的回測。</p></div>
+<div class="vts"><span class="vt warn">👻 只記錄，不影響候選與通知</span><span class="vt warn">不是買賣建議</span></div>
 <h2>要留哪些</h2><div id="keep"></div>
 <h2>各策略自己的買法</h2><div id="own"></div>
-<h2>今天符合條件</h2><div class="card"><label for="money">你有多少錢？</label> <input id="money" type="text" inputmode="numeric" value="1,000,000" autocomplete="off"> 元<p class="mute">只在這支手機上算，不會存也不會下單。下面每一檔會照策略的區間算出模擬金額、股數（零股也算）和手續費。</p></div><div id="chips" class="chips"></div><p id="desc" class="mute"></p><p class="mute">評分每個策略各自 100 分：A 85 以上、B 75～84、C 65～74、D 未滿 65。權重還沒驗證，只供參考，不會篩掉股票；跟首頁候選的 A／B／C 分級是兩套。</p><div id="list"></div>
+<h2>今天符合條件</h2><div class="card"><label for="money">你有多少錢？</label> <input id="money" type="text" inputmode="numeric" value="1,000,000" autocomplete="off"> 元<p class="mute">只在這支手機上算，不會存也不會下單。下面每一檔會照策略的區間算出模擬金額、股數（零股也算）和手續費。</p></div><div id="chips" class="chips"></div><div id="desc"></div><details class="mute"><summary>評分怎麼看</summary><p>評分每個策略各自 100 分：A 85 以上、B 75～84、C 65～74、D 未滿 65。權重還沒驗證，只供參考，不會篩掉股票；跟首頁候選的 A／B／C 分級是兩套。</p></details><div id="list"></div>
 <h2>生命週期</h2><div id="stages" class="chips"></div><div id="life"></div>
 <h2>上線後的影子績效</h2><div id="track"></div>
 <h2>上線後的模擬倉</h2><div id="acc"></div>
@@ -65,6 +80,21 @@ function limited(id, items, draw) {
   var max = all[id] ? items.length : 20;
   put(id, items.slice(0, max).map(draw).concat(items.length > max ? [el("div", {class: "chips"}, chip("顯示全部 " + items.length + " 檔", false, function () { all[id] = 1; limited(id, items, draw); }))] : []));
 }
+function vt(t, c) { return el("span", {class: "vt " + (c || "")}, t); }
+function more(title, kids) { return el("details", {class: "mute"}, [el("summary", {}, title)].concat(kids)); }
+function pos(x) { return Math.max(0, Math.min(100, x)).toFixed(1) + "%"; }
+function scale(o) {  // 價位尺：停損、進場上限、目標、收盤
+  var f = [o.stop, o.now, o.max, o.target].filter(function (v) { return v != null; });
+  if (o.stop == null || f.length < 2) return el("div", {class: "ps none"}, "價位資料不足");
+  var a = Math.min.apply(null, f), b = Math.max.apply(null, f), p = (b - a) * 0.08 || 1; a -= p; b += p;
+  var X = function (v) { return (v - a) / (b - a) * 100; }, hi = o.max != null ? o.max : o.now, x = X(o.now);
+  return el("div", {class: "ps", role: "img", "aria-label": "停損 " + o.stop + "，收盤 " + o.now + (o.max != null ? "，超過 " + o.max + " 不進場" : "") + (o.target != null ? "，目標 " + o.target : "")}, [
+    el("div", {class: "pst"}, el("span", {class: "nowb", style: "left:" + pos(x) + ";transform:translateX(-" + pos(x) + ")"}, "收 " + num(o.now))),
+    el("div", {class: "psb"}, [el("i", {class: "zd", style: "left:0;width:" + pos(x)}), el("i", {class: "zu", style: "left:" + pos(X(hi)) + ";right:0"}), o.max != null ? el("i", {class: "ze", style: "left:" + pos(x) + ";width:" + pos(X(hi) - x)}) : null,
+      el("i", {class: "mk stop", style: "left:" + pos(X(o.stop))}), o.target != null ? el("i", {class: "mk up", style: "left:" + pos(X(o.target))}) : null, el("i", {class: "now", style: "left:" + pos(x)})])]);
+}
+function cells(L) { L = L.filter(Boolean); return el("div", {class: "pxc", style: "grid-template-columns:repeat(" + L.length + ",minmax(0,1fr))"}, L.map(function (c) { return el("div", {}, [el("div", {class: "tag"}, c[0]), el("b", {class: c[3] || ""}, c[1]), c[2] ? el("div", {class: "tag"}, c[2]) : null]); })); }
+function off(v, base) { return v == null || !base ? null : pct((v / base - 1) * 100); }
 function clamp(x) { return Math.max(0, Math.min(1, x)); }
 function fee(amt, sh) {  // 整股、零股各一張單，每張最低 20 元（0.1425% × 0.6）
   var lot = Math.floor(sh / 1000) * 1000;
@@ -96,7 +126,7 @@ function own() {
     var q = S[k].signal;
     return el("tr", {}, [el("td", {}, [M.names[k], el("div", {class: "tag"}, S[k].group)]), el("td", {}, q.ok ? q.win + "%" : "不足"), el("td", {class: q.ok ? sg(q.avg) : ""}, q.ok ? pct(q.avg) : "—"),
       el("td", {}, String(q.n)), el("td", {}, man(S[k].min) + "～" + man(S[k].max))]);
-  })), el("p", {class: "mute"}, "每個買得到的訊號都算一筆，只看百分比，扣成本。跟你有多少錢無關，錢只決定買幾股。每檔金額是本金 " + man(M.capital) + " 萬時的設定，還沒驗證。"),
+  })), more("怎麼算的", [el("p", {}, "每個買得到的訊號都算一筆，只看百分比，扣成本。跟你有多少錢無關，錢只決定買幾股。每檔金額是本金 " + man(M.capital) + " 萬時的設定，還沒驗證。")]),
     weak.length ? el("p", {class: "mute"}, weak.join("、") + "的平均是正的，但沒有超過誤差範圍，還不能當成有效。") : null,
     el("details", {}, [el("summary", {}, "本金大小有沒有差（50 萬到 2,000 萬）")].concat(ks.map(function (k) { return el("p", {class: "small"}, [el("b", {}, M.names[k] + "："), S[k].sizeReading || "資料不足"]); }))
       .concat([el("p", {class: "mute"}, "成交量上限和滑價是假設：每檔最多買日均成交值的 1%。")])),
@@ -109,7 +139,7 @@ function luck(S, ks) {
     var x = S[k], v = x.variants.range;
     return el("tr", {}, [el("td", {}, M.names[k]), el("td", {class: sg(v.ret)}, [pct(v.ret), v.openPct == null ? null : el("div", {class: "tag"}, "其中還沒賣的 " + pct(v.openPct))]),
       el("td", {}, pct(x.random.min) + "～" + pct(x.random.max)), el("td", {}, x.from.slice(5).replace("-", "/"))]);
-  })), el("p", {class: "mute"}, "一次只能抱 6～10 檔，訊號太多時先買哪幾檔，結果就差很多。右邊是同樣買法、隨機先後跑 " + (S.breakout.random || {}).of + " 次的範圍。訊號只有" + (M.span || "") + "，每個策略開始的日子也不同。" + gaps(M.instGaps))]);
+  })), more("為什麼", [el("p", {}, "一次只能抱 6～10 檔，訊號太多時先買哪幾檔，結果就差很多。右邊是同樣買法、隨機先後跑 " + (S.breakout.random || {}).of + " 次的範圍。訊號只有" + (M.span || "") + "，每個策略開始的日子也不同。" + gaps(M.instGaps))])]);
 }
 function acc() {
   var A = D.accounts || {};
@@ -117,7 +147,7 @@ function acc() {
   put("acc", [table(["策略", "報酬", "抱著", "結束", "勝率"], Object.keys(A.stats).map(function (k) {
     var s = A.stats[k];
     return el("tr", {}, [el("td", {}, D.names[k]), el("td", {class: sg(s.ret)}, pct(s.ret)), el("td", {}, String(s.open)), el("td", {}, String(s.closed)), el("td", {}, s.closed >= D.track.minN ? s.win + "%" : "資料不足")]);
-  })), el("p", {class: "mute"}, A.start + " 起，每個策略各從 " + num(D.play.breakout.capital) + " 元開始，紙上計算。檔數有限，訊號太多時分數高的先買，所以單一報酬數字還不能當成策略好壞。營收獲利成長要存滿兩期營收才開始買。跟首頁的當沖模擬帳戶是分開的。")]);
+  })), more("怎麼算的", [el("p", {}, A.start + " 起，每個策略各從 " + num(D.play.breakout.capital) + " 元開始，紙上計算。檔數有限，訊號太多時分數高的先買，所以單一報酬數字還不能當成策略好壞。營收獲利成長要存滿兩期營收才開始買。跟首頁的當沖模擬帳戶是分開的。")])]);
 }
 function days(s) {  // 這個策略連續第幾天選中這檔
   var n = (D.streak || {})[s.strategy + "|" + s.code];
@@ -132,7 +162,9 @@ function merged() {  // 同一檔只留一列
 function mergedCard(x) {
   return el("div", {class: "card"}, [
     el("div", {}, [el("span", {class: "name"}, x.s.code + " " + x.s.name), " ", el("span", {class: "tag"}, x.s.sec || "")]),
-    el("div", {class: "row"}, [el("span", {}, "收盤 " + num(x.s.close)), el("span", {}, "停損 " + num(x.s.stop)), el("span", {}, x.hits.length > 1 ? el("b", {}, x.hits.length + " 個策略選中") : "1 個策略選中")]),
+    scale({now: x.s.close, stop: x.s.stop, max: x.s.entryMax, target: x.s.target}),
+    cells([["🛑 停損", num(x.s.stop), off(x.s.stop, x.s.close), "dn"], ["🎯 開盤不超過", num(x.s.entryMax), null], ["🏁 目標", num(x.s.target), off(x.s.target, x.s.close), "up"]]),
+    x.hits.length > 1 ? el("div", {class: "tag"}, x.hits.length + " 個策略選中，價位用第一個策略的") : null,
     el("div", {class: "chips"}, x.hits.map(function (s) { var d = days(s); return chip(D.names[s.strategy] + (d ? "・" + d : ""), false, function () { cur = s.strategy; all.list = 0; picks(); $("chips").scrollIntoView(); }); }))]);
 }
 function picks() {
@@ -143,7 +175,7 @@ function picks() {
   })));
   if (cur === ALL) {
     var fresh = every.filter(function (x) { return x.fresh; }).length;
-    $("desc").textContent = D.signals.length + " 個訊號，合併後 " + every.length + " 檔" + (D.streak ? "，" + fresh + " 檔有策略今天才選中" : "") + "。被越多策略選中的排越前面，不代表比較會漲。點策略名稱看細節。" + off.map(function (k) { return D.names[k] + "已併進首頁的" + M2[k] + "，不再另外列，舊紀錄都還在。"; }).join("");
+    put("desc", [el("div", {class: "vts"}, [vt(every.length + " 檔"), D.streak ? vt("🆕 今天才選中 " + fresh + " 檔") : null, vt("排越前面不代表比較會漲", "warn")]), more("怎麼排的", [el("p", {}, D.signals.length + " 個訊號，合併後 " + every.length + " 檔" + (D.streak ? "，" + fresh + " 檔有策略今天才選中" : "") + "。被越多策略選中的排越前面，不代表比較會漲。點策略名稱看細節。" + off.map(function (k) { return D.names[k] + "已併進首頁的" + M2[k] + "，不再另外列，舊紀錄都還在。"; }).join(""))])]);
     if (!every.length) return put("list", el("p", {class: "mute"}, "今天沒有符合的股票。"));
     return limited("list", every, mergedCard);
   }
@@ -159,9 +191,10 @@ function picks() {
       s.grade ? el("details", {}, [el("summary", {}, ["策略評分 ", el("b", {}, s.score + " 分・" + s.grade + " 級"), s.full < 100 ? "（資料 " + s.full + "%）" : ""]),
         el("div", {class: "tag"}, Object.keys(s.parts).map(function (k) { return k + " " + (s.parts[k] == null ? "缺資料" : s.parts[k] + "/" + D.weights[s.strategy][k]); }).join("・"))])
         : el("div", {class: "tag"}, "資料不夠，不評分"),
-      el("div", {class: "row"}, [el("span", {}, "收盤 " + num(s.close)), el("span", {}, "停損 " + num(s.stop)), el("span", {}, "目標 " + num(s.target)), el("span", {}, "開盤高過 " + num(s.entryMax) + " 不算進場")]),
+      scale({now: s.close, stop: s.stop, max: s.entryMax, target: s.target}),
+      cells([["🛑 停損", num(s.stop), off(s.stop, s.close), "dn"], ["🎯 開盤不超過", num(s.entryMax), null], ["🏁 目標", num(s.target), off(s.target, s.close), "up"]]),
       sizeLine(s),
-      el("div", {class: "tag"}, Object.keys(s.facts).map(function (k) { return k + " " + s.facts[k]; }).join("・")),
+      el("div", {class: "vts"}, Object.keys(s.facts).map(function (k) { return s.facts[k] == null ? vt(k + " 資料不足", "nd") : vt(k.slice(-1) === "%" ? k.slice(0, -1) + " " + s.facts[k] + "%" : k + " " + s.facts[k]); })),
       aux.bigChg != null || aux.mgChg != null ? el("div", {class: "tag"}, "附註：" + [aux.bigChg != null ? "千張大戶週變化 " + aux.bigChg + " 個百分點" : "", aux.mgChg != null ? "融資增減 " + num(aux.mgChg) + " 張" : ""].filter(Boolean).join("、")) : null,
       also.length ? el("div", {class: "tag"}, "同時符合：" + also.join("、")) : null]);
   });
@@ -191,14 +224,19 @@ function track() {
   })), el("div", {style: "height:10px"}), table(["策略評分", "結束", "抱 10 天", "贏對照組"], ["A", "B", "C", "D"].map(function (g) {
     var s = T.grades[g];
     return el("tr", {}, [el("td", {}, g + " 級"), el("td", {}, String(s.n)), el("td", {class: s.ok ? sg(s.net) : ""}, s.ok ? pct(s.net) : "資料不足"), el("td", {class: s.ok ? sg(s.excess) : ""}, s.ok ? pct(s.excess) : "資料不足")]);
-  })), el("p", {class: "mute"}, "訊號隔天開盤買、抱 10 天、扣成本。滿 " + T.minN + " 筆才顯示數字。對照組是同一天符合成交值門檻的全部股票。")]);
+  })), more("怎麼算的", [el("p", {}, "訊號隔天開盤買、抱 10 天、扣成本。滿 " + T.minN + " 筆才顯示數字。對照組是同一天符合成交值門檻的全部股票。")])]);
 }
 function keep() {
   if (!B) return put("keep", el("p", {class: "mute"}, "回測結果讀不到。"));
-  put("keep", [table(["策略", "建議", "原因"], Object.keys(B.names).map(function (k) {
-    var s = B.strategies[k];
-    return el("tr", {}, [el("td", {}, B.names[k]), el("td", {class: "a"}, el("b", {}, s.advice)), el("td", {class: "v"}, s.reason)]);
-  })), el("p", {class: "mute"}, "用統一進出場的回測、照跑之前定好的標準換算：贏對照組而且扣成本賺錢才算適合留，輸對照組才建議停用。這是建議，要留哪些由你決定，每個策略都能單獨關掉。")]);
+  var ks = Object.keys(B.names), H = ks.map(function (k) { var f = B.strategies[k].fixed; return f && f.h10 && f.h10.ok && f.h10.se != null ? f.h10 : null; });
+  var mx = Math.max.apply(null, [1].concat(H.map(function (f) { return f ? Math.abs(f.excess) + 2 * f.se : 0; })));
+  put("keep", [el("div", {class: "card"}, ks.map(function (k, n) {
+    var s = B.strategies[k], f = H[n], X = function (v) { return 50 + v / mx * 50; };
+    return el("div", {}, [el("div", {class: "er"}, [el("div", {}, [el("b", {}, B.names[k]), el("div", {}, vt(s.advice, s.advice.indexOf("停用") >= 0 ? "warn" : s.advice.indexOf("留") >= 0 ? "ok" : ""))]),
+      f ? el("div", {class: "et", role: "img", "aria-label": "比對照組 " + pct(f.excess) + "，誤差正負 " + (2 * f.se).toFixed(2) + "%"}, [el("i", {style: "left:" + pos(X(f.excess - 2 * f.se)) + ";width:" + pos(X(f.excess + 2 * f.se) - X(f.excess - 2 * f.se))}), el("u", {style: "left:" + pos(X(f.excess))})]) : el("div", {class: "ps none", style: "margin:0"}, "資料不足"),
+      el("b", {class: f ? sg(f.excess) : ""}, f ? pct(f.excess) : "—")]), more("原因", [el("p", {}, s.reason)])]);
+  })), more("圖怎麼看、怎麼決定的", [el("p", {}, "圓點是抱 10 天比對照組多賺或少賺多少，淡色長條是誤差範圍，中線是 0。長條碰到中線就是看不出差別。"),
+    el("p", {}, "用統一進出場的回測、照跑之前定好的標準換算：贏對照組而且扣成本賺錢才算適合留，輸對照組才建議停用。這是建議，要留哪些由你決定，每個策略都能單獨關掉。")])]);
 }
 function gradeBt() {
   if (!B.gradeAll) return null;
@@ -206,7 +244,7 @@ function gradeBt() {
   var rows = D.order.filter(function (k) { return B.strategies[k].grades; }).map(function (k) { return [B.names[k], B.strategies[k].grades]; }).concat([["合計", B.gradeAll]]), v = B.gradeAll.aVsRest;
   return el("div", {class: "g"}, [el("h3", {}, "A 級有沒有比較好"), table(["策略評分", "A", "B", "C", "D"], rows.map(function (r) {
     return el("tr", {}, [el("td", {}, r[0])].concat(["A", "B", "C", "D"].map(function (g) { return c(r[1].cells[g]); }))); })),
-    el("p", {class: "mute"}, "數字是贏對照組的幅度。八個策略合計，A 級比其他級：" + v.verdict + (v.diff == null ? "" : "（差 " + pct(v.diff) + "，標準誤 " + v.se + "）") + "。")]);
+    more("怎麼看", [el("p", {}, "數字是贏對照組的幅度。八個策略合計，A 級比其他級：" + v.verdict + (v.diff == null ? "" : "（差 " + pct(v.diff) + "，標準誤 " + v.se + "）") + "。")])]);
 }
 function bt() {
   if (!B) return put("bt", el("p", {class: "mute"}, "回測結果讀不到。"));
@@ -217,7 +255,7 @@ function bt() {
     return el("tr", {}, [el("td", {}, r[0]), el("td", {class: "v"}, x.verdict),
       el("td", {class: ok ? sg(f.excess) : ""}, ok ? pct(f.excess) : "—"), el("td", {class: ok ? sg(f.net) : ""}, ok ? pct(f.net) : "—"),
       el("td", {}, ok ? f.win + "%" : "—"), el("td", {}, String(x.n))]);
-  })), el("p", {class: "mute"}, B.from + "～" + B.to + "，抱 10 天、扣成本 " + B.cost + "%。同期間對照組平均 " + pct(B.control.h10) + "。訊號只有" + (B.span || "幾個月") + "，每個策略開始的日子不同，同時比十幾組，有一組看起來好也可能是運氣。" + gaps(B.instGaps)),
+  })), more("怎麼算的", [el("p", {}, B.from + "～" + B.to + "，抱 10 天、扣成本 " + B.cost + "%。同期間對照組平均 " + pct(B.control.h10) + "。訊號只有" + (B.span || "幾個月") + "，每個策略開始的日子不同，同時比十幾組，有一組看起來好也可能是運氣。" + gaps(B.instGaps))]),
     gradeBt(),
     el("p", {}, el("a", {href: "strategies_backtest.md"}, "看完整回測表"))]);
 }
