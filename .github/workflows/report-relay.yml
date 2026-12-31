@@ -1,0 +1,62 @@
+name: Report Relay
+on:
+  workflow_dispatch:
+    inputs:
+      category:
+        description: "報告分類"
+        required: true
+        type: choice
+        options:
+          - pre
+          - post
+          - perf
+      tag:
+        description: "標籤（如【盤前檢查】）"
+        required: true
+        type: string
+      message:
+        description: "報告內容"
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post report to Discord
+        env:
+          CATEGORY: ${{ inputs.category }}
+          TAG: ${{ inputs.tag }}
+          MESSAGE: ${{ inputs.message }}
+          DISCORD_WEBHOOK_REPORT: ${{ secrets.DISCORD_WEBHOOK_REPORT }}
+          DISCORD_WEBHOOK_REPORT_POST: ${{ secrets.DISCORD_WEBHOOK_REPORT_POST }}
+          DISCORD_WEBHOOK_REPORT_PERF: ${{ secrets.DISCORD_WEBHOOK_REPORT_PERF }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request
+          CATEGORIES = {
+              "pre": ("📋-盤前摘要提醒", "公杯會盤前摘要", "DISCORD_WEBHOOK_REPORT"),
+              "post": ("📝-盤後檢討追蹤", "公杯會盤後檢討", "DISCORD_WEBHOOK_REPORT_POST"),
+              "perf": ("📊-檢視績效-追蹤影子", "公杯會績效影子", "DISCORD_WEBHOOK_REPORT_PERF"),
+          }
+          cat = os.environ.get("CATEGORY", "")
+          if cat not in CATEGORIES:
+              print(f"unknown category: {cat}"); sys.exit(1)
+          channel, username, env_name = CATEGORIES[cat]
+          url = os.environ.get(env_name, "").strip()
+          if not url.startswith("https://discord.com/api/webhooks/"):
+              print(f"{env_name} missing or invalid; not falling back"); sys.exit(1)
+          tag = os.environ.get("TAG", "").strip()
+          body = os.environ.get("MESSAGE", "").strip()
+          if not tag or not body:
+              print("tag/message empty"); sys.exit(1)
+          text = f"{channel} {tag}\n{body}"[:1900]
+          req = urllib.request.Request(url, data=json.dumps({"content": text, "username": username}, ensure_ascii=False).encode(), headers={"Content-Type": "application/json", "User-Agent": "Muse/1.0"}, method="POST")
+          try:
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  print(f"category={cat} status={r.status}"); sys.exit(0 if r.status == 204 else 1)
+          except Exception as e:
+              print(f"category={cat} send failed: {type(e).__name__} {getattr(e, 'code', '')}"); sys.exit(1)
+          PY
