@@ -6,179 +6,139 @@ body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,sans-s
 main{max-width:960px;margin:0 auto;padding:20px 14px 40px}table{width:100%;border-collapse:collapse;background:var(--c)}
 td{padding:6px 10px;border-bottom:1px solid #8883;vertical-align:top}tr.error td{background:#ff4d4f22}tr.warn td{background:#faad1422}
 pre{white-space:pre-wrap;word-break:break-all;font-size:12px;margin:4px 0}.err{color:#ff4d4f}.h{color:#2f9e44}.w{color:#d98e04}</style></head>
-<body><main><h1>除錯報告：live</h1><p>2026-12-30 08:51:58（台灣時間）　✅2 ⚠️1 ❌0</p><p>原始回應與完整 log：<a href="https://github.com/haocorner/gongbei/actions/runs/52649389080">GitHub Actions 這次執行（Artifacts 內有 debug-raw）</a></p>
-<h2>備註</h2><ul><li>跌深好股到價提醒：36 檔</li><li>同時段量能基準：11 檔（近 5 日 1 分 K；沒有的用近 5 日均量 ÷ 54）</li><li>追蹤到價提醒開盤前同步：7 檔、63 個價位</li><li>等到 08:55 才開始個股監控；08:45 起先更新台指期</li><li>大單打入訊號到收盤（扣成本約 0.35%）：多 11 則 平均 -0.30% 勝率 36%、空 1 則 平均 -3.00% 勝率 0%</li><li>盤中選股訊號到收盤（扣成本約 0.35%）：多 14 則 平均 +0.08% 勝率 36%、空 2 則 平均 -1.68% 勝率 0%</li><li>大單連買連賣訊號到收盤（扣成本約 0.35%）：多 40 則 平均 -0.34% 勝率 40%、空 35 則 平均 -0.85% 勝率 37%</li><li>盤中選股診斷：quotes 62119、est 3448、ratio_ok 892、share 248、pct_open 298、no_event 263、unknown_side 67</li><li>暫定盤後檢討：進場 1/2，淨損益 -749 元（每檔 1 張）</li><li>1 分 K 已存：472 檔</li><li>做空先只觀察：5 則進出場提醒沒有推播</li><li>MIS 暫時性錯誤 1383 次（{&#x27;timeout&#x27;: 995, &#x27;empty&#x27;: 187, &#x27;timeout_connect&#x27;: 200, &#x27;reset&#x27;: 1}），重試救回 70 輪</li></ul>
+<body><main><h1>除錯報告：live</h1><p>2026-12-31 08:00:12（台灣時間）　✅2 ⚠️1 ❌0</p><p>原始回應與完整 log：<a href="https://github.com/haocorner/gongbei/actions/runs/52857899233">GitHub Actions 這次執行（Artifacts 內有 debug-raw）</a></p>
+<h2>備註</h2><ul><li>跌深好股到價提醒：52 檔</li><li>跌深好股不在收錄清單、另外加抓報價：8 檔（1416、7711、3219、7822、1709、7788、3576、1717）</li><li>同時段量能基準：12 檔（近 5 日 1 分 K；沒有的用近 5 日均量 ÷ 54）</li><li>追蹤到價提醒開盤前同步：7 檔、63 個價位</li><li>等到 08:55 才開始個股監控；08:45 起先更新台指期</li><li>大單打入訊號到收盤（扣成本約 0.35%）：多 77 則 平均 -0.31% 勝率 30%、空 12 則 平均 -0.66% 勝率 25%</li><li>盤中選股訊號到收盤（扣成本約 0.35%）：多 86 則 平均 -0.45% 勝率 34%、空 14 則 平均 -1.69% 勝率 21%</li><li>大單連買連賣訊號到收盤（扣成本約 0.35%）：多 10 則 平均 -0.40% 勝率 30%、空 7 則 平均 -0.44% 勝率 29%</li><li>盤中選股診斷：quotes 119409、est 4448、ratio_ok 3826、pct_open 1551、share 1045、no_event 1019、unknown_side 111</li><li>暫定盤後檢討：進場 0/2，淨損益 +0 元（每檔 1 張）</li><li>1 分 K 已存：469 檔</li><li>做空先只觀察：1 則進出場提醒沒有推播</li><li>MIS 暫時性錯誤 899 次（{&#x27;timeout&#x27;: 842, &#x27;timeout_connect&#x27;: 22, &#x27;empty&#x27;: 33, &#x27;reset&#x27;: 2}），重試救回 7 輪</li></ul>
 <table><tr><td></td><td>步驟</td><td>耗時</td><td>內容</td></tr><tr class='ok'><td>✅</td><td>load_targets <b>(關鍵)</b></td><td>99 ms</td><td><details ><summary>細節</summary><pre>{
- &quot;跳空候選池&quot;: 44,
+ &quot;跳空候選池&quot;: 16,
  &quot;跳空模式／行情&quot;: {
   &quot;模式&quot;: &quot;竭盡缺口&quot;,
   &quot;行情&quot;: &quot;多頭趨勢&quot;,
   &quot;啟用&quot;: false
  },
  &quot;大單門檻（萬元）&quot;: {
-  &quot;3680&quot;: 4277,
-  &quot;4562&quot;: 3000
+  &quot;6743&quot;: 3000,
+  &quot;3016&quot;: 3000
  },
- &quot;候選日期&quot;: &quot;2026-12-30&quot;,
+ &quot;候選日期&quot;: &quot;2026-12-31&quot;,
  &quot;監控檔數&quot;: 2,
  &quot;名單&quot;: {
-  &quot;3680&quot;: &quot;short&quot;,
-  &quot;4562&quot;: &quot;short&quot;
+  &quot;6743&quot;: &quot;short&quot;,
+  &quot;3016&quot;: &quot;short&quot;
  }
-}</pre></details></td></tr><tr class='ok'><td>✅</td><td>mis_probe <b>(關鍵)</b></td><td>1395 ms</td><td><details ><summary>細節</summary><pre>{
+}</pre></details></td></tr><tr class='ok'><td>✅</td><td>mis_probe <b>(關鍵)</b></td><td>1362 ms</td><td><details ><summary>細節</summary><pre>{
  &quot;連線過程&quot;: [
   &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie 失敗: timed out&quot;,
-  &quot;cookie 失敗: HTTP 404 https://mis.twse.com.tw/stock/index.jsp&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;,
-  &quot;cookie 失敗: timed out&quot;,
-  &quot;cookie 失敗: The read operation timed out&quot;
+  &quot;cookie OK: https://mis.twse.com.tw/stock/index?lang=zhHant&quot;
  ],
  &quot;回傳筆數&quot;: 18,
  &quot;第一筆（欄位）&quot;: {
-  &quot;@&quot;: &quot;3680.tw&quot;,
+  &quot;@&quot;: &quot;6743.tw&quot;,
   &quot;tv&quot;: &quot;-&quot;,
-  &quot;ps&quot;: &quot;6&quot;,
-  &quot;pid&quot;: &quot;20.otc.tw|114657&quot;,
-  &quot;pz&quot;: &quot;419.0000&quot;,
+  &quot;ps&quot;: &quot;27&quot;,
+  &quot;pid&quot;: &quot;20.tse.tw|158670&quot;,
+  &quot;pz&quot;: &quot;37.0000&quot;,
   &quot;bp&quot;: &quot;0&quot;,
-  &quot;m%&quot;: &quot;077106&quot;,
-  &quot;^&quot;: &quot;20261230&quot;,
-  &quot;key&quot;: &quot;otc_3680.tw_20261230&quot;,
-  &quot;a&quot;: &quot;420.0000_421.0000_422.0000_423.0000_424.0000_&quot;,
-  &quot;b&quot;: &quot;419.0000_417.5000_417.0000_416.5000_416.0000_&quot;,
-  &quot;#&quot;: &quot;20.otc.tw|114957&quot;,
-  &quot;c&quot;: &quot;3680&quot;,
-  &quot;d&quot;: &quot;20261230&quot;,
-  &quot;%&quot;: &quot;08:54:17&quot;,
-  &quot;ch&quot;: &quot;3680.tw&quot;,
-  &quot;tlong&quot;: &quot;1798592057000&quot;,
-  &quot;f&quot;: &quot;1_2_1_1_1_&quot;,
-  &quot;g&quot;: &quot;1_4_5_6_4_&quot;,
+  &quot;m%&quot;: &quot;438709&quot;,
+  &quot;^&quot;: &quot;20261231&quot;,
+  &quot;key&quot;: &quot;tse_6743.tw_20261231&quot;,
+  &quot;a&quot;: &quot;37.2500_37.4000_37.5000_37.5500_37.6000_&quot;,
+  &quot;b&quot;: &quot;36.6500_36.5000_36.0000_35.4000_35.1000_&quot;,
+  &quot;#&quot;: &quot;20.tse.tw|162557&quot;,
+  &quot;c&quot;: &quot;6743&quot;,
+  &quot;d&quot;: &quot;20261231&quot;,
+  &quot;%&quot;: &quot;08:53:23&quot;,
+  &quot;ch&quot;: &quot;6743.tw&quot;,
+  &quot;tlong&quot;: &quot;1798678403000&quot;,
+  &quot;f&quot;: &quot;4_7_2_8_1_&quot;,
+  &quot;g&quot;: &quot;1_5_6_22_5_&quot;,
   &quot;ip&quot;: &quot;0&quot;,
-  &quot;mt&quot;: &quot;077106&quot;,
+  &quot;mt&quot;: &quot;438709&quot;,
   &quot;h&quot;: &quot;-&quot;,
-  &quot;i&quot;: &quot;24&quot;,
+  &quot;i&quot;: &quot;31&quot;,
   &quot;it&quot;: &quot;12&quot;,
   &quot;l&quot;: &quot;-&quot;,
-  &quot;n&quot;: &quot;家登&quot;,
+  &quot;n&quot;: &quot;安普新&quot;,
   &quot;o&quot;: &quot;-&quot;,
   &quot;p&quot;: &quot;0&quot;,
-  &quot;ex&quot;: &quot;otc&quot;,
+  &quot;ex&quot;: &quot;tse&quot;,
   &quot;s&quot;: &quot;-&quot;,
-  &quot;t&quot;: &quot;08:54:17&quot;,
-  &quot;u&quot;: &quot;457.5000&quot;,
+  &quot;t&quot;: &quot;08:53:23&quot;,
+  &quot;u&quot;: &quot;40.1500&quot;,
   &quot;v&quot;: &quot;0&quot;,
-  &quot;w&quot;: &quot;374.5000&quot;,
-  &quot;nf&quot;: &quot;家登精密工業股份有限公司&quot;,
-  &quot;y&quot;: &quot;416.0000&quot;,
+  &quot;w&quot;: &quot;32.8500&quot;,
+  &quot;nf&quot;: &quot;安普新股份有限公司&quot;,
+  &quot;y&quot;: &quot;36.5000&quot;,
   &quot;z&quot;: &quot;-&quot;,
   &quot;ts&quot;: &quot;1&quot;
  }
-}</pre></details></td></tr><tr class='warn'><td>⚠️</td><td>summary</td><td>0 ms</td><td><details open><summary>細節</summary><div class='w'>⚠ 全市場掃描不完整：每輪間隔中位數 63 秒、批次成功率 54%，大單打入／盤中選股訊號會漏</div><div class='w'>⚠ MIS 輪詢失敗 30 次，最後一次：TimeoutError(&#x27;The read operation timed out&#x27;)；集中時段：09:50×3、10:00×3、10:40×3、10:50×3、12:50×3</div><div class='h'>💡 MIS 變慢或被限速；看 mis 的失敗原因與回應秒數</div><div class='h'>💡 偶發可忽略；一直失敗看 mis_probe 步驟</div><pre>{
- &quot;polls&quot;: 627,
- &quot;fail&quot;: 30,
- &quot;max_streak&quot;: 3,
- &quot;alerts&quot;: 99,
- &quot;sent&quot;: 99,
+}</pre></details></td></tr><tr class='warn'><td>⚠️</td><td>summary</td><td>0 ms</td><td><details open><summary>細節</summary><div class='w'>⚠ MIS 輪詢失敗 1 次，最後一次：TimeoutError(&#x27;The read operation timed out&#x27;)；集中時段：13:00×1</div><div class='h'>💡 偶發可忽略；一直失敗看 mis_probe 步驟</div><pre>{
+ &quot;polls&quot;: 1098,
+ &quot;fail&quot;: 1,
+ &quot;max_streak&quot;: 1,
+ &quot;alerts&quot;: 198,
+ &quot;sent&quot;: 195,
  &quot;dc_fail&quot;: 0,
  &quot;dc_skipped&quot;: 0,
  &quot;last_error&quot;: &quot;TimeoutError(&#x27;The read operation timed out&#x27;)&quot;,
  &quot;last_dc_error&quot;: null,
  &quot;sent_by_category&quot;: {
-  &quot;report&quot;: 6,
-  &quot;watch&quot;: 18,
-  &quot;daytrade&quot;: 7,
-  &quot;overnight&quot;: 7,
-  &quot;rebound&quot;: 6,
-  &quot;big&quot;: 55
+  &quot;report&quot;: 5,
+  &quot;rebound&quot;: 14,
+  &quot;daytrade&quot;: 67,
+  &quot;overnight&quot;: 5,
+  &quot;watch&quot;: 16,
+  &quot;big&quot;: 87
  },
- &quot;flows&quot;: 12,
- &quot;streaks&quot;: 75,
+ &quot;flows&quot;: 89,
+ &quot;picks&quot;: 78,
+ &quot;streaks&quot;: 17,
+ &quot;filtered&quot;: 10,
+ &quot;rebound_quotes&quot;: {
+  &quot;要盯&quot;: 52,
+  &quot;有報價&quot;: 52,
+  &quot;只為提醒加抓&quot;: 8,
+  &quot;沒報價&quot;: []
+ },
  &quot;scan&quot;: {
-  &quot;輪數&quot;: 249,
-  &quot;失敗批數&quot;: 463,
-  &quot;補抓成功批數&quot;: 184,
+  &quot;提問次數&quot;: 3987,
+  &quot;成功次數&quot;: 3100,
   &quot;被拒絕次數&quot;: 0,
   &quot;略過筆數&quot;: 0,
-  &quot;批次成功率%&quot;: 54,
-  &quot;間隔中位數秒&quot;: 63,
-  &quot;最長秒&quot;: 171,
-  &quot;超過150秒次數&quot;: 2,
-  &quot;每檔更新間隔中位數秒&quot;: 111,
-  &quot;每檔更新最長秒&quot;: 686,
-  &quot;每檔更新超過150秒%&quot;: 22
+  &quot;單次成功率%&quot;: 78,
+  &quot;每檔更新間隔中位數秒&quot;: 58,
+  &quot;每檔更新九成內秒&quot;: 90,
+  &quot;每檔更新最長秒&quot;: 299,
+  &quot;每檔更新超過75秒%&quot;: 20,
+  &quot;每檔更新超過150秒%&quot;: 2,
+  &quot;抓到資料到推播中位數秒&quot;: 0.5,
+  &quot;抓到資料到推播最長秒&quot;: 1.6
  },
  &quot;mis&quot;: {
-  &quot;請求數&quot;: 2552,
-  &quot;成功&quot;: 1169,
+  &quot;請求數&quot;: 5117,
+  &quot;成功&quot;: 4218,
   &quot;失敗原因&quot;: {
-   &quot;timeout&quot;: 995,
-   &quot;empty&quot;: 187,
-   &quot;timeout_connect&quot;: 200,
-   &quot;reset&quot;: 1
+   &quot;timeout&quot;: 842,
+   &quot;timeout_connect&quot;: 22,
+   &quot;empty&quot;: 33,
+   &quot;reset&quot;: 2
   },
-  &quot;回應中位數秒&quot;: 1.14,
-  &quot;回應九成內秒&quot;: 7.33,
-  &quot;回應最長秒&quot;: 25.55
+  &quot;回應中位數秒&quot;: 0.38,
+  &quot;回應九成內秒&quot;: 7.67,
+  &quot;回應最長秒&quot;: 16.93
  },
- &quot;picks&quot;: 10,
  &quot;fail_slots&quot;: {
-  &quot;09:30&quot;: 2,
-  &quot;09:50&quot;: 3,
-  &quot;10:00&quot;: 3,
-  &quot;10:10&quot;: 1,
-  &quot;10:30&quot;: 1,
-  &quot;10:40&quot;: 3,
-  &quot;10:50&quot;: 3,
-  &quot;11:00&quot;: 2,
-  &quot;11:30&quot;: 1,
-  &quot;12:00&quot;: 1,
-  &quot;12:20&quot;: 1,
-  &quot;12:40&quot;: 1,
-  &quot;12:50&quot;: 3,
-  &quot;13:00&quot;: 1,
-  &quot;13:10&quot;: 1,
-  &quot;13:20&quot;: 3
+  &quot;13:00&quot;: 1
  },
- &quot;filtered&quot;: 7,
  &quot;day_exit&quot;: {
   &quot;rows&quot;: 0,
   &quot;sent&quot;: false
  },
- &quot;retry_ok&quot;: 70,
+ &quot;retry_ok&quot;: 7,
  &quot;retry_kinds&quot;: {
-  &quot;timeout&quot;: 995,
-  &quot;empty&quot;: 187,
-  &quot;timeout_connect&quot;: 200,
-  &quot;reset&quot;: 1
+  &quot;timeout&quot;: 842,
+  &quot;timeout_connect&quot;: 22,
+  &quot;empty&quot;: 33,
+  &quot;reset&quot;: 2
  }
 }</pre></details></td></tr></table>
 <p><a href="debug.html">所有除錯報告</a>　<a href="index.html">候選頁</a></p></main></body></html>
