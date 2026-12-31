@@ -2,7 +2,7 @@
 
 設定檔 notify_filter.json（daytrade/ 與 docs/data/ 各一份，內容一致；
 網站改完產生同步指令貼給大拇哥寫入 repo）。缺失/損壞一律用預設，不崩。
-預設＝現行行為：big/wall/盤中選股空/sig 不推（sig 只顯示結算）、其餘推、無門檻。
+預設＝現行行為：big/wall/盤中選股空/sig/大單打入/連買連賣 不推（只記錄、顯示、結算）、其餘推、無門檻。
 不符合條件不推 DC，但事件記錄/結算照常；被篩掉由呼叫端計數。
 """
 import copy
@@ -22,7 +22,7 @@ EVENTS = {
     "report": "盤前盤後報告", "system": "監控啟動/結束/異常", "exit": "出場提醒",
 }
 DEFAULT = {
-    "events": {k: k not in ("big", "wall", "pick_short", "sig") for k in EVENTS},  # sig 2026-12-24 停推只顯示
+    "events": {k: k not in ("big", "wall", "pick_short", "sig", "flow", "streak") for k in EVENTS},  # sig 2026-12-24、flow/streak 2026-12-31 停推，紀錄照常
     "fibZones": ["low", "mid", "high"],
     "volRatioMin": 0,
     "rrMin": 0,

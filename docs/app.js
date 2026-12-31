@@ -1713,6 +1713,7 @@ function renderOutlook() {
     c1.appendChild(h("div", {class: "vts"}, vtag("🧭 " + ms.label, "key"), vtag("離月線 " + olPct(ms.dist20), olCls(ms.dist20)), vtag("20 日區間 " + ms.range20 + "%"), ms.sweep ? vtag("⚡ 跌破前低後收回", "warn") : null));
     c1.appendChild(tip("盤勢狀態說明", (ms.sweep ? ms.sweep.date + " 跌破前 20 日低 " + fmt1(ms.sweep.prior_low) + "（" + ms.sweep.dip_pct + "%）後收回。" : "近 3 日沒有跌破前 20 日低後收回（掃損）。") + (ms.note || ""), "mstate"));
   }
+  if (PICKS && PICKS.light) c1.appendChild(lightTip(PICKS.light));
   if (on("sum") && LIVE && LIVE.preopen && LIVE.preopen.date === new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Taipei"})) {
     box.appendChild(foldBox("早報", "🌅 開盤前報告", "08:45 整理，同步推 Discord", false, h("p", {class: "note", style: "white-space:pre-line;font-size:15px"}, LIVE.preopen.text)));
   }
@@ -2386,7 +2387,7 @@ function checkAlerts(qs) {
 }
 
 var NF_EVENTS = [["candidate_near","接近進場預警"],["candidate_entry","候選進場"],["candidate_stop","候選停損"],["candidate_target","候選目標"],["candidate_breakeven","保本"],["candidate_trailing","移動停利"],["rebound","反彈訊號"],["rb_support","跌深好股到支撐"],["rb_break","跌深好股跌破支撐"],["rb_resist","跌深好股突破壓力"],["short_candidate","做空候選"],["gap","竭盡缺口"],["pick_long","盤中選股多"],["pick_short","盤中選股空"],["flow","大單打入"],["streak","連買連賣"],["price_alert","到價提醒"],["overnight","隔日沖"],["big","大額成交"],["wall","掛單牆"],["sig","策略訊號"],["report","盤前盤後報告"],["system","監控啟動/異常"],["exit","出場提醒"]];
-var NF_DEF = {events:{big:false,wall:false,pick_short:false,sig:false},fibZones:["low","mid","high"],volRatioMin:0,rrMin:0,biasZones:["bull","neutral","bear"],nearPct:0.5};
+var NF_DEF = {events:{big:false,wall:false,pick_short:false,sig:false,flow:false,streak:false},fibZones:["low","mid","high"],volRatioMin:0,rrMin:0,biasZones:["bull","neutral","bear"],nearPct:0.5};
 
 function applyZoom() {
   var z = "standard";
@@ -2410,12 +2411,14 @@ applyZoom();
 function drawNotifyFilter(box) {
   var cur = null;
   try { cur = JSON.parse(localStorage.getItem("dt_notify_filter") || "null"); } catch (e) {}
-  if (!cur) { cur = JSON.parse(JSON.stringify(NF_DEF)); NF_EVENTS.forEach(function (e) { if (cur.events[e[0]] === undefined) cur.events[e[0]] = true; }); }
+  // 2026-12-31 停推大單打入、連買連賣：手機裡存的舊設定也跟著關一次，不然按「同步」會把推播打開；之後要再打開照勾
+  if (cur && cur.events && !cur.v1231) { cur.events.flow = cur.events.streak = false; cur.v1231 = 1; lsSet("dt_notify_filter", cur); }
+  if (!cur) { cur = JSON.parse(JSON.stringify(NF_DEF)); cur.v1231 = 1; NF_EVENTS.forEach(function (e) { if (cur.events[e[0]] === undefined) cur.events[e[0]] = true; }); }
   var wrap = h("div", {});
   wrap.appendChild(h("p", {class: "note"}, "不符合條件不推 DC（記錄照常）。改完按「同步通知篩選」貼給大拇哥寫入，盤中監控隔日生效。"));
   wrap.appendChild(h("button", {class: "chip btn", onclick: function () {
-    // 核心模式預設（2026-12-24）：只推有證據策略，sig/連買/選股空/big/wall 停推，rr 下限 1.2；監控異常一定要推（2026-12-31 補上，以前會一起關掉）
-    var core = {candidate_near:1,candidate_entry:1,candidate_stop:1,candidate_target:1,candidate_breakeven:1,candidate_trailing:1,rebound:1,rb_support:1,rb_break:1,rb_resist:1,short_candidate:1,gap:1,pick_long:1,flow:1,price_alert:1,overnight:1,report:1,system:1,exit:1};
+    // 核心模式預設（2026-12-24）：只推有證據策略，sig/大單打入/連買/選股空/big/wall 停推，rr 下限 1.2；監控異常一定要推（2026-12-31 補上，以前會一起關掉）
+    var core = {candidate_near:1,candidate_entry:1,candidate_stop:1,candidate_target:1,candidate_breakeven:1,candidate_trailing:1,rebound:1,rb_support:1,rb_break:1,rb_resist:1,short_candidate:1,gap:1,pick_long:1,price_alert:1,overnight:1,report:1,system:1,exit:1};
     NF_EVENTS.forEach(function (e) { cur.events[e[0]] = !!core[e[0]]; });
     cur.rrMin = 1.2; lsSet("dt_notify_filter", cur); render();
     alertBanner("已套用核心模式預設，按「同步通知篩選」貼給大拇哥生效");
@@ -2603,6 +2606,7 @@ function intraBox() {
     box.appendChild(h("p", {class: "note"}, "盤中篩選在開盤後有即時報價時可用（約每 1 分鐘更新）。"));
     return box;
   }
+  if (!STOCKS.length) { box.appendChild(h("p", {class: "nd0"}, "股票清單載入中…")); return box; }   // 以前這時會寫「0 檔、沒有符合的股票」
   var ev = {};
   (LIVE.events || []).forEach(function (e) { if (e.code) (ev[e.code] = ev[e.code] || []).push(e); });
   var rows = STOCKS.map(function (s) {
@@ -2857,11 +2861,11 @@ function renderPicks() {
   if (OL && OL.bias) qt.appendChild(h("button", {onclick: function () { goTab("outlook"); }}, h("span", {class: "tag"}, "📊 大盤預估 ›"),
     h("b", {class: cls(OL.bias.score)}, OL.bias.label + " " + (OL.bias.score > 0 ? "+" : "") + OL.bias.score),
     h("div", {class: "biasbar"}, h("i", {style: "left:" + pc1((OL.bias.score + 100) / 2)})), h("div", {class: "biaslab"}, h("span", {}, "空"), h("span", {}, "多"))));
-  if (PICKS && PICKS.light) qt.appendChild(lightBox(PICKS.light));
   if (PP) qt.appendChild(h("button", {onclick: toSub("rv")}, h("span", {class: "tag"}, "🧪 紙上模擬 ›"), h("b", {class: cls(PP.retPct)}, fp(PP.retPct)),
     h("span", {class: "tag"}, PP.trades + " 筆・最大回落 " + PP.maxDD + "%")));
   if (ON && ON.rows && ON.rows.length) qt.appendChild(h("button", {onclick: toSub("on")}, h("span", {class: "tag"}, "🌙 隔日沖名單 ›"), h("b", {}, ON.rows.length + " 檔"),
     h("span", {class: "tag"}, Object.keys(MARKET.ov.overnight.names || {}).map(function (k) { var n = ON.rows.filter(function (r) { return r.k === k; }).length; return n ? MARKET.ov.overnight.names[k] + " " + n : ""; }).filter(Boolean).join("・"))));
+  qt.appendChild(h("a", {href: "strategies.html"}, h("span", {class: "tag"}, "📚 九策略 ›"), h("b", {}, "名單與績效"), h("span", {class: "tag"}, "只記錄・不推播")));
   box.appendChild(qt);
   if (!PICKS) { box.appendChild(h("p", {class: "note"}, "還沒有 picks.json（等第一次 screen 執行後產生）。")); return box; }
   if (PICKS.reason) box.appendChild(h("p", {class: "note"}, PICKS.reason));
@@ -3396,8 +3400,6 @@ function shadowPage() {
   var rstat = function (x) { return x && x.n ? x.n + " 筆・勝率 " + x.winRate + "%・平均 " + fp(x.avgPct) : "樣本不足"; };
   add("研究", "Day-type 行情分類", eta(rd, 20), "已分類 " + rd + " 日" +
     (rs.dayTypes ? "・最近 " + Object.keys(rs.dayTypes).sort().pop() + " " + rs.dayTypes[Object.keys(rs.dayTypes).sort().pop()] : ""), "累積 20 日再議");
-  add("研究", "ORB 回測進場", eta(rd, 20), rstat(rs.orb) + "（無濾網取樣，初步為負）", "累積 20 日再議");
-  add("研究", "VWAP 回踩（全市場取樣）", eta(rd, 20), rstat(rs.vwapPullback) + "（無濾網取樣，初步為負）", "累積 20 日再議");
   add("研究", "斐波回踩（5分BOS＋0.7–0.79區）", eta(rd, 20), rstat(rs.fibPullback) + "（無濾網取樣，12/26 新增）", "累積 20 日再議");
   var ep = rs.etfPassive || {};
   var epList = function (rows) {
@@ -3419,21 +3421,9 @@ function shadowPage() {
     "累積 20 日且事件 n≥30 再議");
   add("研究", "盤中相對強弱 RS", eta(rd, 20),
     "RS強 " + rstat(rs.rsStrong) + "；RS弱 " + rstat(rs.rsWeak) + "（均值回歸方向）", "累積 20 日再議");
-  var rb = rs.rebound || {}, rbg = rb.groups || {};
   var rbstat = function (x) { return x && x.n ? x.n + " 筆・勝率 " + x.winRate + "%・平均 " + fp(x.avgPct) +
     "・PF " + (x.pf == null ? "—" : f2(x.pf)) + "・賺賠比 " + (x.payoff == null ? "—" : f2(x.payoff)) +
     "・最大虧損 " + fp(x.maxLoss) : "累積中"; };
-  add("研究", "跌深反彈短打 A/B/C", eta(rb.days || 0, 20),
-    (rb.date ? rb.date + " 觀察池 " + (rb.poolN || 0) + " 檔" +
-      ((rb.pool || []).length ? "：" + rb.pool.map(function (r) {
-        return r.code + " " + r.name + "（10日" + fp(r.ret10) + "・RSI " + r.rsi +
-          "・止跌" + (r.stab || []).length + "項" + (r.trigger ? "・站回MA5觸發" : "") + "）";
-      }).join("、") : "") + "。" : "") +
-    "A價格 " + rbstat(rbg.A) + "；B量價 " + rbstat(rbg.B) + "；C籌碼 " + rbstat(rbg.C) +
-    "；未結算 " + (rb.open || 0) + " 筆（" + (rb.start || "2026-12-29") +
-    " 起前向、同股10日去重、扣成本0.571%+滑價0.1%）。" + (rb.note || "") +
-    "（12/29 新增）",
-    "前向20日・去重n≥30・PF>1.5・賺賠比≥1.5 再議；不改選股/推播/分倉");
   var sq = rs.squeeze || {}, sqg = sq.groups || {};
   add("研究", "TTM Squeeze 波動壓縮突破 A/B/C", eta(sq.days || 0, 20),
     (sq.date ? sq.date + " 壓縮中 " + (sq.poolN || 0) + " 檔" +
@@ -3500,10 +3490,9 @@ function shadowPage() {
     "影子帳本（截斷/風控擋）": [["實際成交", L.actual], ["額度滿沒做", L.truncated], ["風控擋下", L.gated]],
     "買不到或無法確認的": [["買不到", sh.onLocked], ["無法確認", sh.onUnknown], vtag("⚠️ 可能沒成交，會高估", "warn")],
     "封板品質": [["品質高", sh.sealHigh], ["品質中", sh.sealMid], ["品質低", sh.sealLow], ["品質前 5", sh.sealTop5], ["成交前 5", sh.valTop5]],
-    "ORB 回測進場": [["全部", rs.orb], neg], "VWAP 回踩（全市場取樣）": [["全部", rs.vwapPullback], neg], "斐波回踩（5分BOS＋0.7–0.79區）": [["全部", rs.fibPullback], neg],
+    "斐波回踩（5分BOS＋0.7–0.79區）": [["全部", rs.fibPullback], neg],
     "盤中相對強弱 RS": [["比大盤強", rs.rsStrong], ["比大盤弱", rs.rsWeak], neg],
     "ETF 被動買賣盤推估": [h("div", {class: "tag"}, (ep.date ? md(ep.date) + " " : "") + "推估買賣超最多"), amtRows(ep.topBuy), amtRows(ep.topSell), ["買盤後隔天", (ep.buy || {}).d1], ["賣盤後隔天", (ep.sell || {}).d1], vtag("未扣成本", "warn")],
-    "跌深反彈短打 A/B/C": [["A 價格", rbg.A], ["B 量價", rbg.B], ["C 籌碼", rbg.C], pool(rb.pool, function (r) { return vtag(r.code + " " + r.name + (r.trigger ? " 🚀" : ""), r.trigger ? "up" : ""); })],
     "TTM Squeeze 波動壓縮突破 A/B/C": [["A 突破", sqg.A], ["B 加量", sqg.B], ["C 加法人", sqg.C], pool(sq.pool, function (r) { return vtag(r.code + " " + r.name + " " + r.sqDays + " 日"); })],
     "蒙地卡羅重播（歷史候選 bootstrap）": mc.n ? [outcomeBar(mc.targetPct, mc.stopPct, mc.neitherPct), h("div", {class: "vts"}, vtag("平均 " + fp(mc.avgPct), cls(mc.avgPct)), vtag("重播範圍 " + fp(mcev.p5) + "～" + fp(mcev.p95)))] : null,
     "短中長三列可進計畫": [["20 日", pp.d20], ["60 日", pp.d60], ["120 日", pp.d120]], "EMA 上穿（12/26・50/200）": [["5 日", ee.d5], ["10 日", ee.d10], ["20 日", ee.d20]],
@@ -3520,18 +3509,22 @@ function shadowPage() {
       v && v.some(isG) ? (v.some(function (g) { return isG(g) && g[1] && g[1].n; }) ? [head1(), v.map(function (g) { return isG(g) ? winRow(g[0], g[1], 20) : g; })] : [h("div", {class: "nd0", style: "margin:6px 0"}, "還沒有結果，累積中"), v.filter(function (g) { return !isG(g); })]) : v || null,
       tip("細節與門檻", [h("p", {}, r[2]), h("p", {}, r[3]), h("p", {}, h("b", {}, "門檻："), r[4]), MORE[r[1]] ? MORE[r[1]]() : null], "sh" + r[1])));
   });
+  var SP = rs.stopped;   // 停止的紀錄收在最下面，數字停在當天（2026-12-31）
+  if (SP) box.appendChild(foldBox("已停止", "⏹ 停止記錄的 " + SP.items.length + " 項", md(SP.date) + " 停止，舊數字保留", false, h("div", {}, winHead(), SP.items.map(function (x) {
+    return h("div", {class: "card flat shc"}, h("div", {class: "t"}, h("b", {}, x.name), h("span", {class: "vt wrap", style: "flex:0 1 auto"}, md(x.from) + "～" + md(SP.date) + "・" + x.days + " 日")),
+      x.groups.some(function (g) { return g[1].n; }) ? x.groups.map(function (g) { return winRow(g[0], g[1], 20); }) : h("div", {class: "nd0", style: "margin:6px 0"}, "沒有任何一筆成交，沒有績效"),
+      h("p", {class: "note"}, x.note)); }))));
   box.appendChild(h("p", {class: "note"}, "原則：影子滿樣本、週檢討判讀才升級；不因短期好看提前套用。非投資建議。"));
   return box;
 }
 // 盤勢燈號、候選分級、新舊策略並排（2026-12-29；只顯示與記錄，不影響選股與通知，規則見 daytrade/dt/signal_watch.py）
 var LIGHT_IC = {"做多": "🔴", "休息": "🟡", "做空": "🟢"};
-function lightBox(L) {
-  if (!L) return null;
-  return h("div", {}, h("span", {class: "tag"}, "🚦 盤前盤勢（參考）"), h("b", {}, LIGHT_IC[L.label] + " " + (L.label === "休息" ? "方向不明" : "偏" + L.label.slice(1)) + " " + (L.score > 0 ? "+" : "") + L.score),
-    h("div", {class: "tag", "aria-label": "分項"}, L.parts.map(function (p) { return h("span", {class: p.s > 0 ? "up" : p.s < 0 ? "down" : "", title: p.k, style: "margin-right:5px;font-size:15px"}, p.s > 0 ? "▲" : p.s < 0 ? "▼" : "－"); })),
-    tip("分項", [L.parts.map(function (p) { return h("div", {}, (p.s > 0 ? "▲ " : p.s < 0 ? "▼ " : "－ ") + p.k + " " + (p.k.indexOf("成交值") === 0 ? f2(p.v) + " 倍" : p.k.indexOf("家數") > 0 ? p.v + "%" : fp(p.v))); }),
-      L.night != null ? h("div", {}, "台指夜盤 " + fp(L.night) + "（不計分）") : null,
-      h("div", {}, "用 " + md(L.asof) + " 收盤。+2 以上偏多、−2 以下偏空。過去一年的測試還看不出照燈號做會比較好，所以不影響候選與通知。")], "light"));
+// 盤前四項：只當大盤預估的參考，不另外給多空結論（2026-12-31 使用者拍板兩個判斷合成一個）
+function lightTip(L) {
+  var ic = function (p) { return p.s > 0 ? "▲ " : p.s < 0 ? "▼ " : "－ "; };
+  return h("div", {}, h("div", {class: "tag", style: "margin-top:8px"}, "📎 台股自己的四項（參考，不計入上面的分數）"),
+    h("div", {class: "vts"}, L.parts.map(function (p) { return vtag(ic(p) + p.k + " " + (p.k.indexOf("成交值") === 0 ? f2(p.v) + " 倍" : p.k.indexOf("家數") > 0 ? p.v + "%" : fp(p.v)), p.s > 0 ? "up" : p.s < 0 ? "down" : ""); })),
+    tip("跟上面方向不同時看哪個", "以大盤預估為準：做多候選要不要取消是看它。它看美股、VIX、夜盤和波浪；這四項看台股 " + md(L.asof) + " 收盤的均線、漲跌家數和成交值，只當參考。準不準每天另外記錄，在「績效・檢討」最下面。", "light"));
 }
 function signalWatchBox() {
   var W = PERF && PERF.signalWatch; if (!W) return null;
@@ -3539,7 +3532,7 @@ function signalWatchBox() {
   var chips = function (list, cur, set) { return h("div", {class: "chips"}, list.map(function (v) {
     return h("button", {class: "chip btn" + (v[0] === cur ? " on" : ""), onclick: function () { set(v[0]); render(true); }}, v[1]); })); };
   var L = W.light, seen = L.groups.reduce(function (a, g) { return a + g.days; }, 0);
-  box.appendChild(h("h4", {}, "盤勢燈號準不準"));
+  box.appendChild(h("h4", {}, "盤前四項燈號準不準（只記錄）"));
   box.appendChild(seen ? h("div", {class: "wrap"}, h("table", {class: "tbl"}, h("tr", {}, h("th", {}, "燈號"), h("th", {}, "天數"), h("th", {}, "方向對"), h("th", {}, "大盤平均")),
     L.groups.map(function (g) { return h("tr", {}, h("td", {}, LIGHT_IC[g.label] + " " + g.label), h("td", {}, g.days), h("td", {}, g.hit == null || !g.days ? "—" : g.hit + "/" + g.days), h("td", {class: cls(g.avg)}, fp(g.avg))); })))
     : h("p", {class: "small"}, md(W.from) + " 起記錄，還沒有資料。"));

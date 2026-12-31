@@ -1,9 +1,9 @@
-"""影子研究（2026-12-24 使用者追加）：Day-type／ORB 回測／VWAP 回踩／盤中 RS；
+"""影子研究（2026-12-24 使用者追加）：Day-type／盤中 RS；
 2026-12-26 使用者拍板追加斐波回踩（5 分 K BOS＋回踩 0.7–0.79 區）。
 2026-12-27 使用者拍板追加 ETF 被動買賣盤推估影子（見 etf_passive）。
 2026-12-28 使用者核准追加蒙地卡羅重播影子（見 mc_replay）。
-2026-12-29 使用者拍板追加跌深反彈短打影子 A/B/C（見 rebound_shadow）。
 2026-12-30 使用者拍板追加 TTM Squeeze 波動壓縮突破影子 A/B/C（見 squeeze_shadow）。
+2026-12-31 使用者拍板停掉 ORB、VWAP 回踩（全市場）、跌深反彈短打三項，最後的數字留在 STOPPED。
 全部影子記錄統計，不改選股、不推播、不佔分倉；用既有 1 分 K 存檔（data/minutes）回推，
 取樣稀疏（約每分鐘一輪全市場掃描），結果只看方向、累積 20 個交易日再議。
 """
@@ -13,6 +13,16 @@ import json
 import os
 
 COST = 0.35   # 當沖來回成本假設 %（與盤中訊號口徑一致）
+
+# 2026-12-31 使用者拍板停止的影子紀錄。數字是停止當天的值，寫死在這裡：1 分 K 只留 120 天，重算會越算越少。
+_NONE = {"n": 0, "avgPct": None, "winRate": None}
+STOPPED = {"date": "2026-12-31", "items": [
+    {"name": "ORB 回測進場", "from": "2026-12-14", "days": 13, "groups": [["全部", {"n": 1226, "avgPct": -0.34, "winRate": 36}]],
+     "note": "開盤 15 分鐘高點突破進場、跌破低點停損、收盤出場。全市場取樣、沒有過濾，扣成本 0.35%。"},
+    {"name": "VWAP 回踩（全市場取樣）", "from": "2026-12-14", "days": 13, "groups": [["全部", {"n": 2391, "avgPct": -0.31, "winRate": 37}]],
+     "note": "站上均價後回踩不破進場、跌破或收盤出場。全市場取樣、沒有過濾，扣成本 0.35%。候選股的「第二進場（VWAP 回踩）」是另一項，照常記錄。"},
+    {"name": "跌深反彈短打 A/B/C", "from": "2026-12-29", "days": 3, "groups": [["A 價格", _NONE], ["B 量價", _NONE], ["C 籌碼", _NONE]],
+     "note": "停止時觀察池有 8 檔，還沒有任何一筆觸發，所以沒有績效。跌深好股的名單、價位和提醒是另一套，照常運作。"}]}
 
 
 def _px(b):
@@ -44,55 +54,6 @@ def day_type(idx_chg, up_ratio, avg_chg):
     if avg_chg is not None and (idx_chg > 0) != (avg_chg > 0):
         return "分歧"
     return "趨勢多" if idx_chg > 0 else "趨勢空"
-
-
-def orb_trade(bars, or_end="0915"):
-    """ORB 影子：開盤區間（09:00–09:15）高點突破進場、區間低點停損、收盤出。回傳報酬%或 None。"""
-    rows = _clean(bars)
-    or_rows = [r for r in rows if r[0] <= or_end]
-    rest = [r for r in rows if r[0] > or_end]
-    if len(or_rows) < 2 or not rest:
-        return None
-    hi, lo = max(r[1] for r in or_rows), min(r[1] for r in or_rows)
-    if hi <= lo:
-        return None
-    for k, (_, px, _) in enumerate(rest):
-        if px > hi:   # 突破進場（取樣價）
-            exit_px = rest[-1][1]
-            for _, p2, _ in rest[k + 1:]:   # 只看進場之後（2026-12-30：以前連進場前跌破的也算停損）
-                if p2 < lo:
-                    exit_px = lo
-                    break
-            return round((exit_px / px - 1) * 100 - COST, 2)
-    return None
-
-
-def vwap_pullback_trade(bars):
-    """VWAP 回踩影子：站上 VWAP 後回踩不破（±0.3%）再上彎進場、收盤出。回傳報酬%或 None。"""
-    rows = _clean(bars)
-    if len(rows) < 10:
-        return None
-    pv = vv = 0.0
-    prev_vol = 0
-    above = False
-    entry = None
-    for t, px, vol in rows:
-        if vol and vol > prev_vol:
-            pv += (vol - prev_vol) * px
-            vv += vol - prev_vol
-            prev_vol = vol
-        if not vv:
-            continue
-        vwap = pv / vv
-        if px > vwap * 1.005:
-            above = True
-        elif above and entry is None and vwap * 0.997 <= px <= vwap * 1.003 and t >= "0930":
-            entry = px   # 回踩 VWAP 不破
-        elif entry is not None and px < vwap * 0.99:
-            return round((px / entry - 1) * 100 - COST, 2)   # 跌破出場
-    if entry is None:
-        return None
-    return round((rows[-1][1] / entry - 1) * 100 - COST, 2)
 
 
 def _buckets5(rows):
@@ -255,11 +216,11 @@ def etf_passive(snaps):
 
 
 def build(minutes_dir="data/minutes", snaps=None, idx_changes=None):
-    """彙總影子研究：{dayTypes, orb, vwapPullback, fibPullback, rsStrong, rsWeak, days}。"""
+    """彙總影子研究：{dayTypes, fibPullback, rsStrong, rsWeak, days, stopped…}。"""
     snaps = snaps or []
     by_date = {s["date"]: s for s in snaps}
     idx_changes = idx_changes or {}
-    day_types, orb, vwap, fib, rs_s, rs_w = {}, [], [], [], [], []
+    day_types, fib, rs_s, rs_w = {}, [], [], []
     days = 0
     for f in sorted(glob.glob(os.path.join(minutes_dir, "*.json.gz"))):
         day = os.path.basename(f)[:-8]
@@ -280,17 +241,14 @@ def build(minutes_dir="data/minutes", snaps=None, idx_changes=None):
         for code, bars in bars_map.items():
             if len(code) != 4 or not code.isdigit():
                 continue
-            orb.append(orb_trade(bars))
-            vwap.append(vwap_pullback_trade(bars))
             fib.append(fib_pullback_trade(bars))
             prev = (quotes.get(code) or {}).get("prev_close")
             r = rs_forward(bars, prev, idx_changes.get(day))
             if r:
                 (rs_s if r[0] >= 2 else rs_w if r[0] <= -2 else []).append(r[1])
-    return {"dayTypes": day_types, "orb": _agg(orb), "vwapPullback": _agg(vwap),
-            "fibPullback": _agg(fib), "etfPassive": etf_passive(snaps),
+    return {"dayTypes": day_types, "fibPullback": _agg(fib), "etfPassive": etf_passive(snaps),
             "rsStrong": _agg(rs_s), "rsWeak": _agg(rs_w), "days": days,
-            "rebound": rebound_shadow(snaps), "squeeze": squeeze_shadow(snaps)}
+            "stopped": STOPPED, "squeeze": squeeze_shadow(snaps)}
 
 
 # ---------- 蒙地卡羅重播影子（2026-12-28 使用者核准，借 day-trader-skill timemachine 概念） ----------
@@ -388,29 +346,8 @@ def mc_replay(reviews, n_paths=10000, seed=42):
             "ready": bool(n >= MC_MIN_N and len(decisive_rows) >= MC_MIN_N)}
 
 
-# ---------- 跌深反彈短打影子 A/B/C（2026-12-29 使用者拍板） ----------
-# 定位：跌深後止跌確認的 1–5 日短打，只記錄不推播、不改選股、不佔分倉。
-# A 價格版（跌深+RSI回升+站回MA5）／B 量價版（A+量縮止跌+反彈量增）／
-# C 籌碼版（B+法人止賣；題材止跌與融資退潮無快照欄位，暫缺明標不補值）。
-# 盤中 VWAP 型進場需盤中資料，快照版以「隔日開盤≤觸發收盤+2%且收盤≥開盤」
-# 為站穩 proxy 明標；前向記錄不回推歷史灌樣本，同股 10 交易日去重。
-# 升級門檻事先固定：前向 20 交易日、去重 n>=30、扣成本 PF>1.5、賺賠比>=1.5。
-RB_START = "2026-12-29"
+# ---------- 日線影子共用（停損結算成本、統計） ----------
 RB_COST = 0.671          # 來回成本 0.571% + 滑價 0.1%
-RB_DEDUP_DAYS = 10
-
-
-def _rsi(closes, n=14):
-    if len(closes) <= n:
-        return None
-    gains = losses = 0.0
-    for a, b in zip(closes[-n - 1:-1], closes[-n:]):
-        d = b - a
-        gains += max(d, 0.0)
-        losses += max(-d, 0.0)
-    if losses == 0:
-        return 100.0
-    return 100 - 100 / (1 + (gains / n) / (losses / n))
 
 
 def _atr(bars, n=14):
@@ -422,106 +359,6 @@ def _atr(bars, n=14):
                        abs(cur["high"] - prev["close"]),
                        abs(cur["low"] - prev["close"])))
     return sum(trs) / len(trs)
-
-
-def _rb_pool(bars, insts):
-    """bars: 至觸發日（含）的日K dict 列；回傳 pool 資訊或 None。"""
-    if len(bars) < 40:
-        return None
-    q = bars[-1]
-    otc = q.get("market") == "TPEX"
-    closes = [b["close"] for b in bars]
-    avg_val = sum(b["value"] for b in bars[-20:]) / 20
-    if avg_val < (1e8 if otc else 2e8):
-        return None
-    ret10 = (closes[-1] / closes[-11] - 1) * 100
-    ret20 = (closes[-1] / closes[-21] - 1) * 100
-    lo10, hi10 = (-40, -15) if otc else (-35, -12)
-    lo20, hi20 = (-45, -22) if otc else (-40, -18)
-    if not (lo10 <= ret10 <= hi10 or lo20 <= ret20 <= hi20):
-        return None
-    hi60 = max(b["high"] for b in bars[-60:])
-    dd = (closes[-1] / hi60 - 1) * 100
-    if dd > -(25 if otc else 20):
-        return None
-    rsis = [_rsi(closes[:i + 1]) for i in range(len(closes) - 10, len(closes))]
-    rsi_now = rsis[-1]
-    if rsi_now is None or min(r for r in rsis if r is not None) >= (32 if otc else 35) \
-            or rsi_now > (42 if otc else 45):
-        return None
-    atr = _atr(bars)
-    if not atr or atr / closes[-1] * 100 > (8.5 if otc else 7.5):
-        return None
-    ma20 = sum(closes[-20:]) / 20
-    dev = (closes[-1] / ma20 - 1) * 100
-    if not (-(30 if otc else 25) <= dev <= -5):
-        return None
-    day_chg = (closes[-1] / closes[-2] - 1) * 100
-    if day_chg > 7:            # 單日已大漲才發現不追
-        return None
-    wave_low = min(b["low"] for b in bars[-20:])
-    # 止跌條件（至少 3 項才進 B/C 分層判斷，A 只看價格觸發）
-    stab = []
-    if bars[-1]["low"] > wave_low and bars[-2]["low"] > wave_low:
-        stab.append("不破低")
-    down_days = [b for b in bars[-5:] if b["close"] < b["open"]]
-    if down_days and down_days[-1]["value"] <= 0.8 * avg_val:
-        stab.append("量縮止跌")
-    rng = q["high"] - q["low"]
-    if rng > 0 and (min(q["open"] or q["close"], q["close"]) - q["low"]) / rng >= 0.4 \
-            and q["close"] >= (q["high"] + q["low"]) / 2:
-        stab.append("下影線收高")
-    if rsi_now >= 38:
-        stab.append("RSI回升")
-    inst3 = insts[-3:]
-    if len(inst3) == 3 and all(x is not None for x in inst3):
-        net = sum((x.get("foreign") or 0) + (x.get("trust") or 0) for x in inst3)
-        if net * closes[-1] >= -0.03 * avg_val:
-            stab.append("法人止賣")
-    ma5 = sum(closes[-5:]) / 5
-    ma5_prev = sum(closes[-6:-1]) / 5
-    ma10 = sum(closes[-10:]) / 10
-    stop = wave_low - 0.5 * atr
-    risk_pct = (closes[-1] - stop) / closes[-1] * 100
-    target1 = max(ma10, ma20) if ma20 > closes[-1] else ma10
-    rr = (target1 - closes[-1]) / (closes[-1] - stop) if closes[-1] > stop else 0
-    trigger = bool(closes[-1] > ma5 and ma5 >= ma5_prev
-                   and 1.0 * avg_val <= q["value"] <= 2.0 * avg_val
-                   and risk_pct <= (7 if otc else 6) and rr >= 1.5)
-    return {"code": q["code"], "name": q.get("name") or "", "otc": otc,
-            "close": closes[-1], "ret10": round(ret10, 1), "ret20": round(ret20, 1),
-            "dd60": round(dd, 1), "rsi": round(rsi_now, 1),
-            "atrPct": round(atr / closes[-1] * 100, 2), "dev20": round(dev, 1),
-            "avgValYi": round(avg_val / 1e8, 1), "stab": stab,
-            "trigger": trigger, "stop": round(stop, 2),
-            "target1": round(target1, 2), "rr": round(rr, 2),
-            "_atr": atr, "_waveLow": wave_low, "_hi60": hi60}
-
-
-def _rb_settle(entry, bars_after, info):
-    """進場後最多 5 日結算：停損全出／目標1出一半、餘下目標2或破MA5或第5日收盤。
-    資料不足且未出場回 None（未結算）。回傳扣成本報酬%。"""
-    stop, t1 = info["stop"], info["target1"]
-    fib382 = info["_waveLow"] + 0.382 * (info["_hi60"] - info["_waveLow"])
-    t2 = max(fib382, entry + 2.5 * (entry - stop))
-    half = None
-    for k, b in enumerate(bars_after[:5]):
-        if b["low"] <= stop:
-            px = min(stop, b.get("open") or stop)   # 跳空跌破用開盤價，不假設停損價賣得掉（同 _sq_settle）
-            gross = (px / entry - 1) * 100
-            if half is not None:
-                gross = (half + gross) / 2
-            return round(gross - RB_COST, 2)
-        if half is None and b["high"] >= t1:
-            half = (t1 / entry - 1) * 100
-        if half is not None and b["high"] >= t2:
-            return round((half + (t2 / entry - 1) * 100) / 2 - RB_COST, 2)
-        if k == 4:
-            gross = (b["close"] / entry - 1) * 100
-            if half is not None:
-                gross = (half + gross) / 2
-            return round(gross - RB_COST, 2)
-    return None
 
 
 def _rb_agg(rets):
@@ -537,68 +374,6 @@ def _rb_agg(rets):
             "payoff": round((sum(wins) / len(wins)) / abs(sum(losses) / len(losses)), 2)
                       if wins and losses else None,
             "maxLoss": round(min(rets), 2)}
-
-
-def rebound_shadow(snaps):
-    """跌深反彈短打影子 A/B/C 彙總＋最新觀察池。"""
-    snaps = sorted([s for s in (snaps or []) if s and s.get("quotes")],
-                   key=lambda s: s.get("date") or "")
-    empty = {"start": RB_START, "days": 0, "date": None, "pool": [],
-             "groups": {g: _rb_agg([]) for g in "ABC"}, "open": 0,
-             "note": "前向記錄；VWAP盤中型以隔日開盤站穩proxy；題材止跌/融資退潮無快照欄位暫缺"}
-    if not snaps:
-        return empty
-    series = {}
-    for i, s in enumerate(snaps):
-        for code, q in (s.get("quotes") or {}).items():
-            if len(code) != 4 or not code.isdigit() or not q.get("close"):
-                continue
-            series.setdefault(code, []).append(
-                (i, {**q, "code": code}, (s.get("inst") or {}).get(code)))
-    events = {g: [] for g in "ABC"}
-    last_event, open_n = {}, 0
-    for code, rows in series.items():
-        for pos, (i, q, _inst) in enumerate(rows):
-            if (snaps[i].get("date") or "") < RB_START:
-                continue
-            bars = [r[1] for r in rows[:pos + 1]]
-            insts = [r[2] for r in rows[:pos + 1]]
-            info = _rb_pool(bars, insts)
-            if not info or not info["trigger"]:
-                continue
-            if code in last_event and i - last_event[code] <= RB_DEDUP_DAYS:
-                continue
-            nxt = rows[pos + 1][1] if pos + 1 < len(rows) else None
-            if nxt is None:
-                open_n += 1
-                last_event[code] = i
-                continue
-            entry = nxt.get("open") or nxt["close"]
-            if entry > info["close"] * 1.02 or nxt["close"] < entry:
-                continue        # 開太高或站不穩不追（VWAP proxy）
-            last_event[code] = i
-            after = [r[1] for r in rows[pos + 1:pos + 6]]
-            ret = _rb_settle(entry, after, info)
-            if ret is None:
-                open_n += 1
-                continue
-            events["A"].append(ret)
-            if "量縮止跌" in info["stab"] and len(info["stab"]) >= 3:
-                events["B"].append(ret)
-                if "法人止賣" in info["stab"]:
-                    events["C"].append(ret)
-    pool = []
-    for code, rows in series.items():
-        if rows[-1][0] != len(snaps) - 1:
-            continue
-        info = _rb_pool([r[1] for r in rows], [r[2] for r in rows])
-        if info:
-            pool.append({k: v for k, v in info.items() if not k.startswith("_")})
-    pool.sort(key=lambda r: -r["avgValYi"])
-    return {**empty, "date": snaps[-1].get("date"),
-            "days": sum(1 for s in snaps if (s.get("date") or "") >= RB_START),
-            "pool": pool[:10], "poolN": len(pool), "open": open_n,
-            "groups": {g: _rb_agg(events[g]) for g in "ABC"}}
 
 
 # ---------- TTM Squeeze 波動壓縮突破影子 A/B/C（2026-12-30 使用者拍板） ----------

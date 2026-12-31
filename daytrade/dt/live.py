@@ -1862,6 +1862,13 @@ def count_discipline(stats, text):
             return
 
 
+def scan_note(filt):
+    """啟動訊息裡全市場掃描那一句：關掉推播的項目寫明只記錄（2026-12-31 使用者停推大單打入、連買連賣）。"""
+    names = (("flow", "大單打入"), ("streak", "連買連賣"))
+    on, off = ([n for k, n in names if nf.allow(filt, k) is want] for want in (True, False))
+    return "；全市場約每分鐘掃一次" + ("，推" + "、".join(on) if on else "") + ("，" + "、".join(off) + "只記錄不推播" if off else "")
+
+
 def dc_send(text, stats, event=None, meta=None, category=None):
     """分類路由（2026-12-23）：當沖/我的追蹤/大單訊號/反彈訊號/隔日沖/盤前盤後，每則只送一個頻道。
     event/meta 給通知篩選用：不符合不推、計 filtered，記錄照常。"""
@@ -2244,7 +2251,7 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             f"📡 即時監控啟動：{len(T)} 檔（做多 {sum(1 for t in T.values() if t['side'] == 'long')}、做空 "
             f"{sum(1 for t in T.values() if t['side'] == 'short')}、自訂 {sum(1 for t in T.values() if not t['side'])}），"
             f"到 {lc['end']}。通知：接近進場／進場／停損／目標、漲跌幅 ±{'/'.join(map(str, lc['pct_steps']))}%、"
-            f"{lc['big_window_sec']}秒大額成交與委買賣大單（門檻依各檔均量調整）；做多策略 09:05 後、做空訊號 09:15 後。" + observe_note(cfg) + ("；全市場大單打入（多／空）約每分鐘掃一次" + ("；09:10～12:30 盤中選股訊號（量比 ≥ 3＋主動買賣一面倒）" if lc["pick"] else "") + "。" if lc["flow"] and uni_chunks else ""))
+            f"{lc['big_window_sec']}秒大額成交與委買賣大單（門檻依各檔均量調整）；做多策略 09:05 後、做空訊號 09:15 後。" + observe_note(cfg) + (scan_note(nf.load_filter()) + ("；09:10～12:30 盤中選股訊號（量比 ≥ 3＋主動買賣一面倒）" if lc["pick"] else "") + "。" if lc["flow"] and uni_chunks else ""))
     last_report, quiet_polls, streak, alerted = now_fn(), 0, 0, False
     overnight_batch = OvernightBatch()
     on_prev = prev_overnight(today.strftime("%Y-%m-%d")) if (cfg.get("overnight") or {}).get("exit_notify", True) else None
@@ -2267,14 +2274,14 @@ def run_live(cfg, args, sleep=time.sleep, now_fn=lambda: datetime.now(TZ), mis=N
             bts, (flows, ups, stks, ons) = r["ts"], r["out"]
             if flows:   # 同一批合併成一則，避免洗版
                 flows.sort(key=lambda f: f[0])
-                stats["alerts"] += 1
+                stats["alerts"] += nf.allow(nf.load_filter(), "flow")   # 停推的不算進「通知幾則」
                 stats["flows"] = stats.get("flows", 0) + len(flows)
                 push_now("💥 大單打入（盤中選股提示，未回測，只供參考）\n" + "\n".join(f[1] for f in flows[:lc["flow_max_lines"]])
                          + (f"\n…另 {len(flows) - lc['flow_max_lines']} 檔見網站" if len(flows) > lc["flow_max_lines"] else ""), r, event="flow")
             overnight_batch.add(ons, bts)   # 每 10 分鐘合併一則；13:20 強制送出未滿窗批次
             if stks:
                 stks.sort(key=lambda f: f[0])
-                stats["alerts"] += 1
+                stats["alerts"] += nf.allow(nf.load_filter(), "streak")
                 stats["streaks"] = stats.get("streaks", 0) + len(stks)
                 push_now("🔥 大單連買／連賣訊號（未回測，只供參考）\n" + "\n".join(f[1] for f in stks[:8])
                          + (f"\n…另 {len(stks) - 8} 檔見網站" if len(stks) > 8 else ""), r, event="streak")

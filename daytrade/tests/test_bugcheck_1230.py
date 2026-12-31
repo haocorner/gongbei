@@ -68,12 +68,6 @@ def test_gap_short_needs_a_real_trade():
 
 
 # ---------- 影子紀錄 ----------
-def test_orb_stop_only_counts_after_entry():
-    bars = [["0901", 100], ["0910", 102], ["0920", 99], ["0930", 103], ["1300", 106]]   # 先跌破再突破
-    assert research.orb_trade(bars) == round((106 / 103 - 1) * 100 - research.COST, 2)
-    assert research.orb_trade(bars[:4] + [["1000", 99], ["1300", 106]]) == round((100 / 103 - 1) * 100 - research.COST, 2)
-
-
 def _bar(o, h, lo, c):
     return {"open": o, "high": h, "low": lo, "close": c}
 
@@ -84,11 +78,6 @@ def test_squeeze_settles_after_locked_fifth_day():
     after = flat + [_bar(90, 90, 90, 90)]                       # 第 5 日鎖跌停，賣不掉
     assert research._sq_settle(100.0, after, info, 100.0) is None
     assert research._sq_settle(100.0, after + [_bar(88, 92, 87, 91)], info, 100.0) == round(-12 - research.RB_COST, 2)
-
-
-def test_rebound_shadow_gap_through_stop_uses_open():
-    info = {"stop": 95.0, "target1": 110.0, "_waveLow": 96.0, "_hi60": 150.0}
-    assert research._rb_settle(100.0, [_bar(100, 101, 99, 100), _bar(90, 91, 89, 90)], info) == round(-10 - research.RB_COST, 2)
 
 
 # ---------- 開盤前重啟：報告只發一次 ----------

@@ -42,7 +42,7 @@ def test_stock_link_opens_after_stocks_load():
 
 def test_core_preset_keeps_system_alerts():
     core = re.search(r"var core = \{(.*?)\}", JS).group(1)
-    assert "system:1" in core and "streak" not in core
+    assert "system:1" in core and "streak" not in core and "flow" not in core
 
 
 def test_merged_views_still_reachable():
