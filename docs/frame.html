@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>preview</title><style>body{margin:0;background:#999}iframe{border:0;width:390px;height:100vh;display:block;background:#fff}</style><script>
+var q=new URLSearchParams(location.search);document.write('<iframe id=f src="'+(q.get('p')||'index.html').replace(/[^\w.#-]/g,'')+'"'+(q.get('h')?' style="height:'+(+q.get('h'))+'px"':'')+'></iframe>');
+['dt_sub_picks','dt_sub_outlook','dt_sub_ov','dt_sub_search','dt_sub_inst','dt_theme','dt_picks_view'].forEach(function(k){localStorage.removeItem(k);if(q.get(k))localStorage.setItem(k,q.get(k));});
+</script>
