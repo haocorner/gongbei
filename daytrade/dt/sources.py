@@ -28,7 +28,7 @@ INDUSTRY = {
     "18": "貿易百貨", "20": "其他", "21": "化學工業", "22": "生技醫療", "23": "油電燃氣",
     "24": "半導體", "25": "電腦及週邊", "26": "光電", "27": "通信網路", "28": "電子零組件",
     "29": "電子通路", "30": "資訊服務", "31": "其他電子", "32": "文化創意", "33": "農業科技",
-    "35": "綠能環保", "36": "數位雲端", "37": "運動休閒", "38": "居家生活",
+    "35": "綠能環保", "36": "數位雲端", "37": "運動休閒", "38": "居家生活", "91": "存託憑證",
 }
 
 
@@ -419,7 +419,7 @@ def load_sectors(run, cfg, path="data/sectors.json"):
                 cached = json.load(f)
             if cached.get("map") and (datetime.now(TZ).date() - datetime.fromisoformat(cached["date"]).date()).days < 7:
                 st.info("來源", "快取（7 天內）")
-                out = cached["map"]
+                out = {c: INDUSTRY.get(v, v) for c, v in cached["map"].items()}   # 舊快取裡沒對照到的代碼也補上名稱
                 return out
         m = {}
         for key in ("twse_sector", "tpex_sector"):
