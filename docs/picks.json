@@ -1,6 +1,6 @@
 {
  "tradeDate": "2027-01-04",
- "generatedAt": "2026-12-31T17:28:39+08:00",
+ "generatedAt": "2026-12-31T21:50:06+08:00",
  "reason": null,
  "warnings": [],
  "picks": [
@@ -184,65 +184,6 @@
     "漲多-1",
     "量比+1"
    ]
-  },
-  {
-   "market": "TWSE",
-   "symbol": "1536",
-   "name": "和大",
-   "tradeDate": "2027-01-04",
-   "entryPrice": 51.4,
-   "stopPrice": 49.95,
-   "targetPrice": 53.3,
-   "riskReward": 1.31,
-   "volumeRatio": 2.77,
-   "changePct": 9.97,
-   "turnoverYi": 11.21,
-   "amp5": 3.93,
-   "sector": "汽車工業",
-   "tags": [
-    "外資買超",
-    "昨日漲停"
-   ],
-   "reason": "量2.8倍、成交11.2億、5日振幅3.9%、外資買超、昨日漲停（隔天常跳空，開高不追）",
-   "posMax": [
-    584,
-    1169
-   ],
-   "atr14": 3.1,
-   "atrStop": 48.3,
-   "atrShares": 3229,
-   "atrNotionalWan": 16.6,
-   "fibPos": 1.005,
-   "fibZone": "高檔",
-   "fibDays": 21,
-   "ma20Dev": 33.07,
-   "tgtHiPct": 3.9,
-   "avgVol5": 12162188,
-   "prevClose": 51.3,
-   "openMin": 51.3,
-   "openMax": 52.8,
-   "openHi": 51.3,
-   "quality": -1,
-   "qualityTier": "低",
-   "turnoverRate": 7.96,
-   "candleQ": 93,
-   "candleBody": 0.82,
-   "closePos": 1.0,
-   "rotVr": null,
-   "rotBonus": 0,
-   "shadowRank": 4,
-   "rotShadowRank": 4,
-   "rank": 4,
-   "stage": "漲多",
-   "instType": "不明顯",
-   "instNet5": -0.4,
-   "grade": "B",
-   "gradePts": 1,
-   "gradeWhy": [
-    "盤勢+1",
-    "漲多-1",
-    "量比+1"
-   ]
   }
  ],
  "shorts": [
@@ -368,14 +309,6 @@
     "name": "美時",
     "market": "TWSE",
     "prevClose": 175.0,
-    "canShort": true,
-    "prevLimitUp": true
-   },
-   {
-    "symbol": "2345",
-    "name": "智邦",
-    "market": "TWSE",
-    "prevClose": 1875.0,
     "canShort": true,
     "prevLimitUp": true
    },
@@ -506,22 +439,6 @@
     "prevClose": 282.0,
     "canShort": true,
     "prevLimitUp": true
-   },
-   {
-    "symbol": "7767",
-    "name": "仁大資訊",
-    "market": "TPEX",
-    "prevClose": 103.0,
-    "canShort": true,
-    "prevLimitUp": true
-   },
-   {
-    "symbol": "8099",
-    "name": "大世科",
-    "market": "TPEX",
-    "prevClose": 232.0,
-    "canShort": true,
-    "prevLimitUp": true
    }
   ],
   "regime": {
@@ -557,7 +474,7 @@
     "s": 0
    }
   ],
-  "night": -0.4
+  "night": -0.03
  },
  "longObserve": true,
  "shortObserve": true,
