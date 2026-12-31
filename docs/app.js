@@ -497,6 +497,89 @@ function dispBadge(m) {
   return out.length ? out : null;
 }
 
+// ---------- 圖示元件（2026-12-31 使用者要求：頁面文字太多，改用長條、價位尺、標籤） ----------
+// 共同原則：紅＝價格往上、綠＝價格往下，旁邊一定有文字或符號，不只靠顏色；沒有資料畫虛線並寫「資料不足」，不畫成 0。
+function pc1(v) { return Math.max(0, Math.min(100, v)).toFixed(1) + "%"; }
+function sgp(v, d) { return v == null ? "—" : (v > 0 ? "+" : "") + (+v).toFixed(d == null ? 1 : d) + "%"; }
+function tip(title, body, key) {   // 說明收在一列裡，點開才看全文；key 讓重新整理後只保留真的打開過的那一個
+  return h("details", {class: "tip", "data-k": key || title, onclick: function (e) { e.stopPropagation(); }}, h("summary", {}, title), h("div", {class: "tipb"}, body));
+}
+function vtag(txt, c, t) { return h("span", {class: "vt " + (c || ""), title: t || null}, txt); }
+function quoteOf(code) { var q = liveFresh() && LIVE.quotes && LIVE.quotes[code]; return q && q.p != null ? q : null; }
+// 價位尺：停損－進場－目標－現價放在同一條線上。o: {code, now, nowLab, stop, lo, hi, marks:[{px,c,t}], label}
+function priceScale(o) {
+  var fix = [o.stop, o.lo, o.hi].concat((o.marks || []).map(function (m) { return m.px; })).filter(function (v) { return v != null; });
+  if (fix.length < 2) return h("div", {class: "ps none"}, "價位資料不足");
+  var a = Math.min.apply(null, fix), b = Math.max.apply(null, fix), pad = (b - a) * 0.08 || 1;
+  a -= pad; b += pad;
+  var X = function (v) { return (v - a) / (b - a) * 100; };
+  var lo = o.lo != null ? o.lo : o.hi, hi = o.hi != null ? o.hi : o.lo, bar = h("div", {class: "psb"});
+  if (lo != null) {
+    bar.appendChild(h("i", {class: "zd", style: "left:0;width:" + pc1(X(lo))}));
+    bar.appendChild(h("i", {class: "zu", style: "left:" + pc1(X(hi)) + ";right:0"}));
+    bar.appendChild(h("i", {class: "ze", style: "left:" + pc1(X(lo)) + ";width:" + pc1(Math.max(1.2, X(hi) - X(lo)))}));
+  }
+  if (o.stop != null) bar.appendChild(h("i", {class: "mk stop", style: "left:" + pc1(X(o.stop))}));
+  (o.marks || []).forEach(function (m) { if (m.px != null) bar.appendChild(h("i", {class: "mk " + (m.c || ""), style: "left:" + pc1(X(m.px))})); });
+  var pin = h("i", {class: "now"}), bub = h("span", {class: "nowb"}), top = h("div", {class: "pst"}, bub);
+  bar.appendChild(pin);
+  var el = h("div", {class: "ps", role: "img", "data-ps": o.code || null}, top, bar);
+  el._set = function (px, lab) {
+    var has = px != null; pin.style.display = bub.style.display = has ? "" : "none";
+    if (has) {
+      var x = Math.max(0, Math.min(100, X(px)));
+      pin.style.left = bub.style.left = x + "%"; bub.style.transform = "translateX(-" + x + "%)";
+      bub.textContent = (px < a ? "◀ " : "") + lab + " " + px + (px > b ? " ▶" : "");
+    }
+    el.setAttribute("aria-label", (o.label || "價位") + "：停損 " + (o.stop == null ? "無" : o.stop) + "，進場 " + (lo === hi ? lo : lo + " 到 " + hi) +
+      (o.marks || []).map(function (m) { return "，" + (m.t || "價位") + " " + m.px; }).join("") + (has ? "，" + lab + " " + px : "，沒有現價"));
+  };
+  el._set(o.now, o.nowLab || "收");
+  return el;
+}
+function pxCells(list) {   // 價位尺下面的數字格：[圖示＋名稱, 數字, 小字, 顏色]
+  return h("div", {class: "pxc", style: "grid-template-columns:repeat(" + list.length + ",minmax(0,1fr))"}, list.map(function (c) {
+    return h("div", {}, h("div", {class: "tag"}, c[0]), h("b", {class: c[3] || ""}, c[1]), c[2] ? h("div", {class: "tag"}, c[2]) : null); }));
+}
+function winRow(lab, x, need, unit) {   // 一組績效一列：勝率長條（中線＝50%）＋平均報酬＋筆數
+  var n = x && x.n || 0, avg = x && (x.avgPct != null ? x.avgPct : x.avg), win = x && (x.winRate != null ? x.winRate : x.win), few = need && n < need;
+  return h("div", {class: "wr" + (few ? " few" : "")}, h("span", {class: "wl"}, lab),
+    n && win != null ? h("span", {class: "wt", role: "img", "aria-label": "勝率 " + win + "%"}, h("i", {style: "width:" + pc1(win)}), h("em", {}, win + "%")) : h("span", {class: "wt nd"}, h("em", {}, n ? "沒有勝率" : "還沒有資料")),
+    h("b", {class: n ? cls(avg) : ""}, n ? fp(avg) : "—"), h("span", {class: "tag"}, n ? n + (unit || " 筆") : ""));
+}
+function winHead(lab, a) { return h("div", {class: "wr hd tag"}, h("span", {}, lab || ""), h("span", {}, "勝率（中線 50%）"), h("span", {}, a || "平均"), h("span", {}, "")); }
+function progBar(n, need, unit) {   // 樣本累積進度
+  var ok = n >= need;
+  return h("div", {class: "pg" + (ok ? " ok" : ""), role: "img", "aria-label": "累積 " + n + "，需要 " + need}, h("span", {}, h("i", {style: "width:" + pc1(n / need * 100)})), h("em", {}, (ok ? "✅ " : "") + n + "/" + need + (unit || "")));
+}
+function divRow(lab, v, mx, txt, c) {   // 正負長條，中間是 0
+  if (v == null) return h("div", {class: "dv"}, h("span", {class: "wl"}, lab), h("span", {class: "dt nd"}), h("span", {class: "dn tag"}, "資料不足"));
+  var w = Math.min(50, Math.abs(v) / (mx || 1) * 50), k = c == null ? cls(v) : c;
+  return h("div", {class: "dv"}, h("span", {class: "wl"}, lab), h("span", {class: "dt"}, v ? h("i", {class: k, style: (v > 0 ? "left:50%" : "right:50%") + ";width:" + pc1(Math.max(1.5, w))}) : null),
+    h("span", {class: "dn"}, h("b", {class: k}, txt == null ? sgp(v, 2) : txt)));
+}
+function checkDots(checks) {
+  return h("span", {class: "cd", role: "img", "aria-label": "通過 " + checks.filter(function (c) { return c[1]; }).length + " 項，共 " + checks.length + " 項"},
+    checks.map(function (c) { return h("i", {class: c[1] ? "y" : "", title: (c[1] ? "通過：" : "未過：") + c[0]}); }));
+}
+function upDown(up, dn, flat, extra) {   // 漲跌家數長條
+  var t = (up + dn + (flat || 0)) || 1;
+  return h("div", {class: "ud"}, h("b", {class: "up"}, "▲" + up), h("span", {class: "sbar"}, h("i", {class: "u", style: "width:" + up / t * 100 + "%"}), h("i", {class: "f", style: "width:" + (flat || 0) / t * 100 + "%"}), h("i", {class: "d", style: "width:" + dn / t * 100 + "%"})),
+    h("b", {class: "down"}, "▼" + dn), extra ? h("span", {class: "tag"}, extra) : null);
+}
+function dayRange(q, yHigh) {   // 今天高低之間，現在在哪裡
+  if (!q || q.h == null || q.l == null || !(q.h > q.l)) return null;
+  var X = function (v) { return pc1((v - q.l) / (q.h - q.l) * 100); };
+  return h("div", {class: "dr", role: "img", "aria-label": "今天低 " + q.l + "，高 " + q.h + "，現在 " + q.p}, h("span", {class: "tag"}, "低 " + q.l),
+    h("span", {class: "drb"}, q.vwap && q.vwap > q.l && q.vwap < q.h ? h("i", {class: "vw", style: "left:" + X(q.vwap), title: "均價 " + q.vwap}) : null,
+      yHigh != null && yHigh > q.l && yHigh < q.h ? h("i", {class: "yh", style: "left:" + X(yHigh), title: "昨高 " + yHigh}) : null, h("i", {class: "pn", style: "left:" + X(q.p)})), h("span", {class: "tag"}, "高 " + q.h));
+}
+function outcomeBar(t, s, n) {   // 先到目標／先停損／都沒到
+  var sg = function (v, bg, lab, fg) { return v ? h("span", {style: "width:" + v + "%;background:" + bg + ";color:" + fg, title: lab + " " + v + "%"}, v >= 9 ? Math.round(v) + "%" : "") : null; };
+  return h("div", {}, h("div", {style: "display:flex;height:20px;border-radius:6px;overflow:hidden;font-size:12px;font-weight:700;line-height:20px;text-align:center", role: "img", "aria-label": "先到目標 " + t + "%，先停損 " + s + "%，都沒到 " + n + "%"},
+      sg(t, "#0b7285", "先到目標", "#fff"), sg(n, "var(--chip)", "都沒到", "var(--fg)"), sg(s, "#c2570c", "先停損", "#fff")),
+    h("div", {class: "tag"}, "🏁 先到目標 " + t + "%　－ 都沒到 " + n + "%　🛑 先停損 " + s + "%"));
+}
 function critOf() {
   var c = MARKET.criteria;
   return {avg_days: c.avg_days, limit_down_pct: c.limit_down_pct, vol_ratio_min: c.vol_ratio_min,
@@ -591,7 +674,8 @@ window.__dtRender = render;   // sweep 偵測用
 function render(keep) {
   var app = document.getElementById("app");
   var keepY = keep ? window.scrollY : 0, openKeys = {};
-  if (keep) app.querySelectorAll("details[open] > summary").forEach(function (sm) { openKeys[sm.textContent.trim().slice(0, 40)] = 1; });
+  var keyOf = function (sm) { return sm.parentNode.getAttribute("data-k") || sm.textContent.trim().slice(0, 40); };
+  if (keep) app.querySelectorAll("details[open] > summary").forEach(function (sm) { openKeys[keyOf(sm)] = 1; });
   app.innerHTML = "";
   if (!stocksLoaded && state.tab !== "picks" && state.tab !== "outlook") loadStocks();
   var view = {picks: renderPicks, ov: renderOverview, outlook: renderOutlook, inst: renderInst, query: renderQuery, search: renderSearch, disp: renderDisp}[state.tab] || renderPicks;
@@ -603,7 +687,7 @@ function render(keep) {
   if (LIVE && LIVE.index && liveFresh()) applyLiveIndex(LIVE.index);
   if (keep) {   // 非同步資料載入重繪：保留捲動位置與展開狀態（稽核修復）
     app.querySelectorAll("details > summary").forEach(function (sm) {
-      if (openKeys[sm.textContent.trim().slice(0, 40)]) sm.parentNode.open = true;
+      if (openKeys[keyOf(sm)]) sm.parentNode.open = true;
     });
     window.scrollTo(0, keepY);
   }
@@ -658,15 +742,22 @@ function applyLiveQuotes(qs) {
   if (!liveFresh()) return;
   var lb = document.getElementById("live-breadth");
   if (lb) {
-    var up = 0, dn = 0, lu = 0, ld = 0, t = "";
+    var up = 0, dn = 0, fl = 0, lu = 0, ld = 0, t = "";
     Object.keys(qs).forEach(function (c) {
       var q = qs[c]; if (q.chg == null) return;
-      if (q.chg > 0) up++; else if (q.chg < 0) dn++;
+      if (q.chg > 0) up++; else if (q.chg < 0) dn++; else fl++;
       if (q.chg >= 9.5) lu++; if (q.chg <= -9.5) ld++;
       if (q.t > t) t = q.t;
     });
-    lb.textContent = "盤中即時（收錄清單）：上漲 " + up + "・下跌 " + dn + "・漲停 " + lu + "・跌停 " + ld + (t ? "（" + t + "）" : "");
+    lb.textContent = "";
+    lb.appendChild(upDown(up, dn, fl, "漲停 " + lu + "・跌停 " + ld + (t ? "・" + t.slice(0, 5) : "")));
+    lb.title = "盤中即時，只算收錄清單";
   }
+  document.querySelectorAll("[data-ps]").forEach(function (el) { var q = qs[el.getAttribute("data-ps")]; if (q && q.p != null && el._set) el._set(+Number(q.p).toFixed(2), "現價"); });
+  document.querySelectorAll("[data-lv]").forEach(function (el) {
+    var q = qs[el.getAttribute("data-lv")], on = q && q.p != null && q.vwap; el.style.display = on ? "" : "none";
+    if (on) { el.textContent = q.p >= q.vwap ? "▲ 在均價上" : "▼ 在均價下"; el.className = "vt " + (q.p >= q.vwap ? "up" : "down"); el.title = "均價 " + f2(q.vwap); }
+  });
   document.querySelectorAll("[data-lq]").forEach(function (el) {
     var q = qs[el.getAttribute("data-lq")];
     if (!q || q.p == null) return;
@@ -1064,7 +1155,7 @@ function ovMoney(box, O) {
       return h("span", {class: "chip", style: "cursor:pointer", title: "看三大法人頁",
         onclick: function () { state.instWho = x[2]; goTab("inst"); }}, x[0] + " ", h("b", {class: cls(x[1])}, sgn1(x[1], " 億")), " ›"); })));
   });
-  if (any) c.appendChild(h("p", {class: "note"}, "小圖是近 5 天的三大法人合計，最右邊是最新一天。"));
+  if (any) c.appendChild(tip("小圖說明", "小圖是近 5 天的三大法人合計，最右邊是最新一天。", "insmini"));
   var mg = O.margin || {};
   if (mg.TWSE || mg.TPEX) {
     c.appendChild(h("h4", {}, "融資融券"));
@@ -1104,6 +1195,8 @@ function ovSectors(box, O) {
 }
 
 // 產業資金流向：族群成交值占全市場比重，今天 vs 前 20 日平均（占比上升＝資金流入）
+function chgTag(lab, v) { return v == null ? vtag(lab + " —", "nd") : vtag(lab + " " + sgp(v), cls(v)); }
+function topTxt(x) { return x.top.map(function (t) { return t[1] + (t[2] != null ? " " + fp(t[2]) : ""); }).join("、"); }
 function ovSecFlow(box, O) {
   var F = O.secFlow;
   if (!F || !(F.rows || []).length) return;
@@ -1132,16 +1225,13 @@ function ovSecFlow(box, O) {
   var row = function (x) {
     var w = Math.round(Math.abs(x.d) / mx * 100);
     return h("div", {class: "sfr", onclick: function () { state.rules = [{k: "sec", op: "=", val: x.s}]; saveRules(); goTab("query"); }},
-      h("div", {class: "sfh"}, h("b", {}, x.s), h("span", {class: "small meta"}, " " + x.n + " 檔・" + x.val + " 億・占 " + f2(x.share) + "%"),
+      h("div", {class: "sfh"}, h("b", {}, x.s), h("span", {class: "small meta"}, " 占 " + f2(x.share) + "%"),
         h("span", {class: "rotb" + (x._on ? " on" : "")}, (x._on ? "🔄輪替中 " : "輪替 ") + x._rot),
         h("span", {class: "sfd " + cls(x.d)}, (x.d > 0 ? "+" : "") + f2(x.d) + " 點")),
       h("div", {class: "sfbar"}, h("i", {class: x.d >= 0 ? "in" : "out", style: "width:" + w + "%"})),
-      h("div", {class: "small sfm"}, "今日 ", h("span", {class: cls(x.chg1)}, fp(x.chg1)), "・5日 ", h("span", {class: cls(x.chg5)}, fp(x.chg5)),
-        "・" + F.look + "日 ", h("span", {class: cls(x.chg20)}, fp(x.chg20)), "・" + x.up + "漲" + x.dn + "跌",
-        (x.lu != null ? "・漲停" + x.lu + "檔" : ""), "・相對大盤 ", h("span", {class: cls(x._rs)}, fp(x._rs)),
-        x.f5 != null ? h("span", {}, "・法人5日 ", h("span", {class: cls(x.f5)}, sgn1(x.f5, " 億"))) : null,
-        h("span", {class: "sfs " + cls(x.d)}, spark(x.hist))),
-      h("div", {class: "small meta"}, "主力：" + x.top.map(function (t) { return t[1] + (t[2] != null ? " " + fp(t[2]) : ""); }).join("、")));
+      upDown(x.up, x.dn, 0, x.lu ? "漲停 " + x.lu : null),
+      h("div", {class: "vts", style: "align-items:center"}, chgTag("今天", x.chg1), chgTag("5日", x.chg5), chgTag(F.look + "日", x.chg20), h("span", {class: cls(x.d), style: "margin-left:auto"}, spark(x.hist))),
+      tip("主力與法人", [h("p", {}, "主力：" + topTxt(x)), h("p", {}, x.n + " 檔・成交 " + x.val + " 億，相對大盤 " + fp(x._rs) + (x.f5 != null ? "，法人 5 日 " + sgn1(x.f5, " 億") : ""))], "sec" + x.s));
   };
   var inflow = F.rows.filter(function (x) { return x.d > 0; }).sort(function (a, b) { return b._rot - a._rot; }),
       outflow = F.rows.filter(function (x) { return x.d < 0; }).reverse();
@@ -1157,7 +1247,7 @@ function ovSecFlow(box, O) {
       h("td", {class: x._on ? "up" : ""}, (x._on ? "🔄" : "") + x._rot), h("td", {}, x.lu != null ? x.lu : "—")));
   });
   c.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "全部 " + F.rows.length + " 個族群")), h("div", {class: "wrap"}, t)));
-  c.appendChild(h("p", {class: "note"}, "占比＝族群成交值 ÷ 全市場（上市＋上櫃普通股）成交值；跟前 " + F.look + " 日平均比，上升代表資金往這個族群移動、下降代表撤出（小圖是近 " + F.look + " 日占比走勢）。占比上升但下跌＝量大殺出（多半是賣壓），要搭配漲跌與法人看。輪替分＝相對大盤強弱30＋占比倍數/增幅30＋上漲廣度/漲停25＋法人5日同向15，≥65 且占比≥1.3倍、增加≥0.5點、上漲比≥45%、相對強弱為正才標🔄輪替中（只顯示，不改選股）。漲跌是成交值加權。點族群會帶到「篩選」套用該產業。"));
+  c.appendChild(tip("怎麼看", "占比＝族群成交值 ÷ 全市場（上市＋上櫃普通股）成交值；跟前 " + F.look + " 日平均比，上升代表資金往這個族群移動、下降代表撤出（小圖是近 " + F.look + " 日占比走勢）。占比上升但下跌＝量大殺出（多半是賣壓），要搭配漲跌與法人看。輪替分＝相對大盤強弱30＋占比倍數/增幅30＋上漲廣度/漲停25＋法人5日同向15，≥65 且占比≥1.3倍、增加≥0.5點、上漲比≥45%、相對強弱為正才標🔄輪替中（只顯示，不改選股）。漲跌是成交值加權。點族群會帶到「篩選」套用該產業。", "secnote"));
   box.appendChild(c);
 }
 
@@ -1171,12 +1261,12 @@ function ovThemeFlow(box, O) {
   var row = function (x) {
     var w = Math.round(Math.abs(x.d) / mx * 100);
     return h("div", {class: "sfr"},
-      h("div", {class: "sfh"}, h("b", {}, x.s), h("span", {class: "small meta"}, " " + x.n + " 檔・" + x.val + " 億・占 " + f2(x.share) + "%" + (x.streak >= 2 ? "・連流入 " + x.streak + " 日" : "")),
+      h("div", {class: "sfh"}, h("b", {}, x.s), h("span", {class: "small meta"}, " 占 " + f2(x.share) + "%" + (x.streak >= 2 ? "・連 " + x.streak + " 日" : "")),
         h("span", {class: "sfd " + cls(x.d)}, (x.d > 0 ? "+" : "") + f2(x.d) + " 點")),
       h("div", {class: "sfbar"}, h("i", {class: x.d >= 0 ? "in" : "out", style: "width:" + w + "%"})),
-      h("div", {class: "small sfm"}, "今日 ", h("span", {class: cls(x.chg1)}, fp(x.chg1)), "・5日 ", h("span", {class: cls(x.chg5)}, fp(x.chg5)),
-        "・" + x.up + "漲" + x.dn + "跌", (x.lu ? "・漲停" + x.lu + "檔" : ""), "・占比 " + (x.r != null ? f2(x.r) + " 倍" : "—")),
-      h("div", {class: "small meta"}, "主力：" + x.top.map(function (t) { return t[1] + (t[2] != null ? " " + fp(t[2]) : ""); }).join("、")));
+      upDown(x.up, x.dn, 0, x.lu ? "漲停 " + x.lu : null),
+      h("div", {class: "vts"}, chgTag("今天", x.chg1), chgTag("5日", x.chg5), x.r != null ? vtag("占比 " + f2(x.r) + " 倍") : null),
+      tip("主力", [h("p", {}, topTxt(x)), h("p", {}, x.n + " 檔・成交 " + x.val + " 億")], "thm" + x.s));
   };
   c.appendChild(h("h4", {}, "資金流入"));
   F.rows.filter(function (x) { return x.d > 0; }).slice(0, 6).forEach(function (x) { c.appendChild(row(x)); });
@@ -1190,7 +1280,8 @@ function ovThemeFlow(box, O) {
       h("td", {}, x.streak >= 2 ? x.streak + " 日" : "—"), h("td", {}, x.lu || "—")));
   });
   c.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "全部 " + F.rows.length + " 個題材")), h("div", {class: "wrap"}, t)));
-  c.appendChild(h("p", {class: "note"}, "影子版：30 個熱門題材成分股人工對照、成分會重疊，各題材占比以全市場成交值為分母、不可相加。占比上升但下跌＝量大殺出，要搭配漲跌看。只顯示觀察，不改選股計分。"));
+  c.appendChild(h("div", {class: "vts"}, vtag("👻 只觀察，不影響選股", "warn")));
+  c.appendChild(tip("怎麼看", "影子版：30 個熱門題材成分股人工對照、成分會重疊，各題材占比以全市場成交值為分母、不可相加。占比上升但下跌＝量大殺出，要搭配漲跌看。只顯示觀察，不改選股計分。", "thmnote"));
   box.appendChild(c);
 }
 
@@ -1234,7 +1325,8 @@ function ovLive(box) {
   if (!LIVE || !LIVE.events || !LIVE.events.length) return;
   ovFlow(box, "pick");
   ovFlow(box);
-  var evs = LIVE.events.filter(function (e) { return e.type !== "flow" && e.type !== "gap" && e.type !== "pick"; });
+  // 只列大額成交、大掛單、策略訊號、連買連賣；其他純記錄事件沒有掛單張數，以前會被當成掛單顯示成 undefined（2026-12-31 修）
+  var evs = LIVE.events.filter(function (e) { return e.type === "big" || e.type === "sig" || e.type === "streak" || (e.size != null && e.price != null); });
   if (!evs.length) return;
   var c = ovCard("盤中大單與訊號", md(LIVE.date) + "・監控名單");
   var by = {};
@@ -1242,6 +1334,7 @@ function ovLive(box) {
     var g = by[e.code] = by[e.code] || {code: e.code, name: e.name, n: 0, buy: 0, sell: 0, val: 0, walls: [], sigs: [], last: e};
     if (e.type === "big") { g.n++; g.val += e.val; g.buy += e.buy || 0; g.sell += e.sell || 0; }
     else if (e.type === "sig") g.sigs.push({k: e.sig, s: e.side});
+    else if (e.type === "streak") g.sigs.push({k: "大單連" + (e.side === "short" ? "賣" : "買") + " " + e.n + " 次", s: e.side});
     else g.walls.push(e);
     g.last = e;
   });
@@ -1258,12 +1351,13 @@ function ovLive(box) {
   c.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "逐筆紀錄（" + evs.length + "）")),
     h("div", {}, evs.slice().reverse().map(function (e) {
       return h("div", {class: "small lr"}, h("span", {class: "meta"}, e.t), h("span", {}, e.code + " " + e.name),
+        e.type === "streak" ? h("span", {}, h("b", {class: e.side === "short" ? "down" : "up"}, "大單連" + (e.side === "short" ? "賣" : "買") + " " + e.n + " 次"), " " + fmt1(e.val / 1e8) + " 億") :
         e.type === "sig" ? h("span", {}, e.side === "short" ? "空 " : "多 ", h("b", {class: e.side === "short" ? "down" : "up"}, e.sig), " @" + e.z + (e.vwap ? "（均價 " + e.vwap + "）" : "") + (e.skip ? "・開盤不符，僅參考" : "")) :
         e.type === "big" ? h("span", {}, "成交 " + fmt1(e.val / 1e8) + " 億 ", h("b", {class: /均衡/.test(e.lean || "") ? "" : /偏買|外盤/.test(e.lean || "") ? "up" : /偏賣|內盤/.test(e.lean || "") ? "down" : ""}, e.lean))
           : h("span", {}, (e.side === "bid" ? "委買 " : "委賣 ") + fi(e.size) + " 張 @" + e.price, h("span", {class: "meta"}, "（" + fmt1(e.val / 1e8) + " 億）")),
         h("span", {class: cls(e.pct) + " small"}, fp(e.pct)));
     }))));
-  c.appendChild(h("p", {class: "note"}, "門檻依各檔近5日均成交值調整（大額成交：60 秒內約均值 5%；大掛單：單一價位約均值 3%）。外盤／內盤是用成交價對委買賣價粗估（約 15 秒取樣一次），看不到是誰下單。盤中約每 30 分鐘、收盤後更新。"));
+  c.appendChild(tip("怎麼算的", "門檻依各檔近5日均成交值調整（大額成交：60 秒內約均值 5%；大掛單：單一價位約均值 3%）。外盤／內盤是用成交價對委買賣價粗估（約 15 秒取樣一次），看不到是誰下單。盤中約每 30 分鐘、收盤後更新。", "howbig"));
   box.appendChild(c);
 }
 
@@ -1279,18 +1373,23 @@ function ovFlow(box, kind) {
       var r = done.filter(function (e) { return e.side === k; });
       if (!r.length) return;
       var avg = r.reduce(function (a, e) { return a + e.ret; }, 0) / r.length, win = r.filter(function (e) { return e.ret > 0; }).length;
-      c.appendChild(h("p", {}, (k === "long" ? "多方 " : "空方 ") + r.length + " 則：到收盤平均 ", h("b", {class: cls(avg)}, fp(avg)),
-        "，勝率 " + Math.round(win / r.length * 100) + "%"));
+      if (!c.querySelector(".wr")) c.appendChild(winHead("到收盤"));
+      c.appendChild(winRow(k === "long" ? "🔴 多方" : "🟢 空方", {n: r.length, win: Math.round(win / r.length * 100), avg: avg}, 0, " 則"));
     });
+    c.appendChild(h("div", {class: "vts"}, vtag("已扣約 0.35% 成本"), vtag("還沒回測", "warn")));
   }
-  F.slice().reverse().forEach(function (e) {
-    c.appendChild(h("div", {class: "small lr", onclick: BY_CODE[e.code] ? function () { openDetail(e.code); } : null},
-      h("span", {class: "meta"}, e.t), h("span", {}, h("b", {class: e.side === "short" ? "down" : "up"}, e.side === "short" ? "空 " : "多 "), e.code + " " + e.name),
-      h("span", {}, "@" + e.z + " ", h("span", {class: cls(e.pct)}, fp(e.pct)), h("span", {class: "meta"}, isPick ? (e.ratio != null ? " 量比 " + fmt1(e.ratio) + "・主動" + (e.side === "long" ? "買 " : "賣 ") + e.share + "%" : " 量 " + fmt1(e.pace) + " 倍") : " " + fmt1(e.val / 1e8) + " 億")),
-      e.ret != null ? h("span", {class: cls(e.ret)}, "收盤 " + fp(e.ret)) : null));
-  });
-  if (isPick) c.appendChild(h("p", {class: "note"}, "09:10～12:30 全市場收錄股約每分鐘掃一次：這一分鐘剛創當日新高、量比（近 5 分鐘成交量 ÷ 近 5 日同一時段的平均，沒有就用全天平均）≥ 3、主動買（外盤）占 ≥ 65%、漲 1%～8%、在開盤價之上＝強；剛破當日新低、主動賣占 ≥ 65%、跌幅對稱、在開盤價之下、可當沖＝弱。內外盤用上一輪最佳買賣價粗分。每檔每天只報一次。尚未回測，收盤後的「到收盤報酬」已扣約 0.35% 成本，累積後再評估。"));
-  else c.appendChild(h("p", {class: "note"}, "全市場收錄股約每分鐘掃一次：一分鐘內成交值 ≥ 近5日均成交值 5%（3000 萬～5 億），外盤成交、漲 1%～7.5%、在開盤價之上＝多；內盤、跌 1%～7.5%、在開盤價之下＝空。09:05～13:00，同一檔 30 分鐘內只報一次。尚未回測，收盤後的「到收盤報酬」已扣約 0.35% 成本，累積後再評估要不要用。"));
+  var line = function (e) {
+    return h("div", {class: "evr", onclick: BY_CODE[e.code] ? function () { openDetail(e.code); } : null},
+      h("span", {class: "tag"}, e.t.slice(0, 5)),
+      h("div", {}, h("b", {}, h("span", {class: e.side === "short" ? "down" : "up"}, e.side === "short" ? "空 " : "多 "), e.name), h("div", {class: "tag"}, e.code + "・" + (isPick ? (e.ratio != null ? "量 " + fmt1(e.ratio) + " 倍" : "量 " + fmt1(e.pace) + " 倍") : fmt1(e.val / 1e8) + " 億"))),
+      e.ret == null ? h("span", {class: "tag"}, "還沒收盤") : h("span", {class: "dt", role: "img", "aria-label": "到收盤 " + fp(e.ret)}, h("i", {class: cls(e.ret), style: (e.ret > 0 ? "left" : "right") + ":50%;width:" + pc1(Math.min(50, Math.abs(e.ret) / mxr * 50))})),
+      e.ret == null ? h("b", {class: cls(e.pct)}, fp(e.pct)) : h("b", {class: cls(e.ret)}, fp(e.ret)));
+  };
+  var mxr = Math.max.apply(null, [3].concat(done.map(function (e) { return Math.abs(e.ret); }))), L = F.slice().reverse(), CAP = 12;
+  L.slice(0, CAP).forEach(function (e) { c.appendChild(line(e)); });
+  if (L.length > CAP) c.appendChild(h("details", {class: "grp", "data-k": "flow" + kind}, h("summary", {}, h("span", {class: "gname"}, "看其他 " + (L.length - CAP) + " 則")), h("div", {style: "padding:0 10px 8px"}, L.slice(CAP).map(line))));
+  if (isPick) c.appendChild(tip("怎麼抓的", "09:10～12:30 全市場收錄股約每分鐘掃一次：這一分鐘剛創當日新高、量比（近 5 分鐘成交量 ÷ 近 5 日同一時段的平均，沒有就用全天平均）≥ 3、主動買（外盤）占 ≥ 65%、漲 1%～8%、在開盤價之上＝強；剛破當日新低、主動賣占 ≥ 65%、跌幅對稱、在開盤價之下、可當沖＝弱。內外盤用上一輪最佳買賣價粗分。每檔每天只報一次。尚未回測，收盤後的「到收盤報酬」已扣約 0.35% 成本，累積後再評估。", "howpick"));
+  else c.appendChild(tip("怎麼抓的", "全市場收錄股約每分鐘掃一次：一分鐘內成交值 ≥ 近5日均成交值 5%（3000 萬～5 億），外盤成交、漲 1%～7.5%、在開盤價之上＝多；內盤、跌 1%～7.5%、在開盤價之下＝空。09:05～13:00，同一檔 30 分鐘內只報一次。尚未回測，收盤後的「到收盤報酬」已扣約 0.35% 成本，累積後再評估要不要用。", "howflow"));
   box.appendChild(c);
 }
 
@@ -1322,12 +1421,15 @@ function overnightBox() {
   if (!N || !N.today) return document.createTextNode("");
   var box = h("div", {});
   var T = N.today, NM = N.names, BT = N.bt || {};
-  var EX = {ro: "隔日開盤出", rc: "隔日收盤出"}, EXK = {lu: "ro", rev: "rc", ld: "ro", weak: "ro"};
+  var EXK = {lu: "ro", rev: "rc", ld: "ro", weak: "ro"};
   var c = ovCard("🌙 隔日沖觀察名單", md(T.date) + " 收盤後・" + (T.regime || "—"));
   var LT = {green: "🟢", yellow: "🟡", red: "🔴"}, RK = T.risk;
-  if (RK) c.appendChild(h("details", {class: "small", style: "margin:4px 0 2px"},
-    h("summary", {}, h("b", {}, "隔夜風險 多" + (LT[RK.long] || "⚪") + " 空" + (LT[RK.short] || "⚪")), "：" + RK.advice),
-    h("div", {class: "meta"}, (RK.at ? RK.at + "・" : "") + (RK.notes || []).join("、"))));
+  if (RK) {
+    var LW = {green: "照常", yellow: "減量", red: "減半或不做"};
+    c.appendChild(h("div", {class: "lamps"}, [["做多", RK.long], ["做空", RK.short]].map(function (z) {
+      return h("div", {class: "lamp"}, h("span", {}, LT[z[1]] || "⚪"), h("div", {}, z[0], h("div", {class: "tag"}, LW[z[1]] || "沒有資料"))); })));
+    c.appendChild(tip("隔夜風險怎麼看", h("div", {}, h("p", {}, RK.advice), h("p", {}, (RK.at ? RK.at + "・" : "") + (RK.notes || []).join("、"))), "onrisk"));
+  }
   var HG = LIVE && LIVE.hedge && LIVE.hedge.date === T.date ? LIVE.hedge : null;
   if (HG) c.appendChild(h("details", {class: "small", style: "margin:2px 0"},
     h("summary", {class: HG.need ? "warn" : "meta"}, "🌃 夜盤避險（" + HG.at + "）：" + (HG.need ? (HG.lots ? HG.side + "約 " + HG.lots + " 口微台指" : HG.side + "微台指避險") : "不需避險")),
@@ -1337,24 +1439,26 @@ function overnightBox() {
     var rs = T.rows.filter(function (r) { return r.k === k; });
     var isShort = k === "ld" || k === "weak";
     if (!rs.length) { empty.push(NM[k]); return; }
-    c.appendChild(h("div", {style: "margin-top:8px"}, h("b", {}, (isShort ? "🟩 " : "🟥 ") + NM[k] + " " + rs.length + " 檔"),
-      h("span", {class: "tag", style: "margin-left:6px"}, (isShort ? "融券賣出" : "現股買進") + " → " + EX[EXK[k]])));
     var btk = BT[k];
-    c.appendChild(h("p", {class: "note", style: "margin:2px 0 4px"},
-      "建議：" + (isShort ? "尾盤融券賣出（收盤價附近）" : "尾盤現股買進（收盤價附近，13:20 後分批）") +
-      "；隔天" + (EXK[k] === "ro" ? "開盤集合競價出場，不等盤中" : "看走勢：開高守均價線續抱、跌破昨收出場，收盤前了結") +
-      (btk ? "。歷史 " + btk.n + " 筆：開盤出平均 " + (btk.ro > 0 ? "+" : "") + f2(btk.ro) + "%、收盤出 " + (btk.rc > 0 ? "+" : "") + f2(btk.rc) + "%" : "")));
+    c.appendChild(h("div", {style: "margin-top:12px"}, h("b", {style: "font-size:17px"}, (isShort ? "🟩 " : "🟥 ") + NM[k] + " " + rs.length + " 檔")));
+    c.appendChild(h("div", {class: "flowr"}, h("span", {}, isShort ? "🌆 尾盤融券賣" : "🌆 尾盤現股買"), h("em", {}, "→"), h("span", {}, "🌙 抱一晚"), h("em", {}, "→"), h("span", {}, EXK[k] === "ro" ? "🌅 隔天開盤出" : "🌇 隔天收盤前出")));
+    if (btk) { c.appendChild(winHead("歷史 " + btk.n + " 筆"));
+      c.appendChild(winRow("開盤出", {n: btk.n, win: btk.wo, avg: btk.ro})); c.appendChild(winRow("收盤出", {n: btk.n, win: btk.wc, avg: btk.rc}));
+      c.appendChild(h("div", {class: "vts"}, vtag("⚠️ 假設漲停都買得到，會高估", "warn"))); }
+    c.appendChild(tip("怎麼進出", (isShort ? "尾盤融券賣出（收盤價附近）" : "尾盤現股買進（收盤價附近，13:20 後分批）") +
+      "；隔天" + (EXK[k] === "ro" ? "開盤集合競價出場，不等盤中。" : "看走勢：開高守均價線續抱、跌破昨收出場，收盤前了結。"), "on" + k));
     rs.slice(0, 5).forEach(function (r) {
       var s = BY_CODE[r.c];
       c.appendChild(h("div", {class: "sfr", onclick: s ? function () { openDetail(r.c); } : null},
-        h("div", {}, h("b", {}, r.c + " " + r.n, dispBadge(s && s.m)), " ", h("span", {class: cls(r.chg)}, r.close + "（" + (r.chg > 0 ? "+" : "") + f2(r.chg) + "%）"), h("span", {class: "small meta"}, "・" + r.val + " 億" +
-          (r.sealQ != null ? "・封板品質 " + r.sealQ + "（影子#" + (r.sealRank || "-") + (r.sealTime ? "・" + r.sealTime + "封" : "") + (r.openCnt ? "・開板" + r.openCnt : "") + "）" : "")))));
+        h("div", {class: "vch"}, h("div", {}, h("b", {}, r.c + " " + r.n), " ", dispBadge(s && s.m)), h("div", {style: "text-align:right;white-space:nowrap"}, h("b", {class: cls(r.chg)}, r.close), " ", h("span", {class: "small " + cls(r.chg)}, sgp(r.chg, 1)))),
+        h("div", {class: "vts"}, vtag("💰 " + f1yi(r.val)), r.sealTime ? vtag("🔒 " + r.sealTime + " 封") : null, r.openCnt ? vtag("🔓 開板 " + r.openCnt + " 次", "warn") : null,
+          r.sealQ != null ? h("span", {class: "vt", title: "只記錄，不影響名單"}, "封板 ", h("span", {style: "display:inline-block;width:46px;height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin:0 5px"}, h("i", {style: "display:block;height:100%;background:var(--accent);width:" + pc1(r.sealQ)})), String(r.sealQ)) : null)));
     });
     if (rs.length > 5) c.appendChild(h("details", {}, h("summary", {class: "small meta"}, "另 " + (rs.length - 5) + " 檔"),
       rs.slice(5).map(function (r) { return h("div", {class: "small"}, r.c + " " + r.n + " " + r.close + "（" + (r.chg > 0 ? "+" : "") + f2(r.chg) + "%）"); })));
   });
   if (!T.rows.length) c.appendChild(h("p", {class: "small meta"}, "今天沒有符合的股票。"));
-  else if (empty.length) c.appendChild(h("div", {class: "small meta", style: "margin-top:6px"}, empty.join("、") + "：0 檔"));
+  else if (empty.length) c.appendChild(h("div", {class: "vts"}, empty.map(function (x) { return vtag(x + " 0", "nd"); })));
   var P = N.prev;
   if (P && P.rows.length) {
     var done = P.rows.filter(function (r) { return r[r.exit || "ro"] != null; });
@@ -1368,7 +1472,8 @@ function overnightBox() {
   }
   var bt = Object.keys(NM).map(function (k) {
     var b = BT[k];
-    return h("div", {class: "small", style: "margin:4px 0"}, h("b", {}, NM[k] + "："), b ? b.n + " 筆／" + b.days + " 天，開盤出 " + (b.ro > 0 ? "+" : "") + f2(b.ro) + "%（勝 " + b.wo + "%）、收盤出 " + (b.rc > 0 ? "+" : "") + f2(b.rc) + "%（勝 " + b.wc + "%）" : "沒有訊號");
+    return h("div", {style: "margin:8px 0"}, h("b", {class: "small"}, NM[k]), b ? h("span", {class: "tag"}, "　" + b.n + " 筆／" + b.days + " 天") : null,
+      winRow("開盤出", b && {n: b.n, win: b.wo, avg: b.ro}), winRow("收盤出", b && {n: b.n, win: b.wc, avg: b.rc}));
   });
   c.appendChild(h("details", {style: "margin-top:6px"}, h("summary", {}, "📐 策略規則與回測"),
     h("div", {class: "small meta", style: "margin-top:4px"}, "大盤：" + (T.regime || "—") + "・近 3 日 " + (T.m3 > 0 ? "+" : "") + f2(T.m3) + "%；放空兩類只在空頭趨勢且大盤近 3 日下跌時列出（今天" + (T.shortOk ? "開放" : "不列") + "）"),
@@ -1436,9 +1541,12 @@ function ovLimitUp(box, O) {
     c.appendChild(h("div", {class: "wrap"}, t2));
   }
   var S = L.stats;
-  if (S && S.n) c.appendChild(h("p", {class: "small"}, "近 " + S.days + " 日統計（" + S.n + " 檔次）：隔天平均開盤 ", h("b", {class: cls(S.gap)}, fp(S.gap)),
-    "，開盤到收盤 ", h("b", {class: cls(S.oc)}, fp(S.oc)), "（上漲機率 " + S.ocWin + "%），盤中最高比開盤多 " + fp(S.hi) + "，再漲停 " + S.again + "%。",
-    h("br", {}), h("span", {class: "meta"}, "多半在開盤跳空就反映，盤中常拉回：漲停股隔天不追高，候選的開盤濾網也是這個原因。")));
+  if (S && S.n) {
+    c.appendChild(h("h4", {}, "漲停後隔天（近 " + S.days + " 日・" + S.n + " 檔次）"));
+    c.appendChild(h("div", {class: "dvs"}, divRow("隔天開盤", S.gap, 5), divRow("開盤到收盤", S.oc, 5), divRow("盤中最高", S.hi, 5)));
+    c.appendChild(h("div", {class: "vts"}, vtag("開盤後上漲機率 " + S.ocWin + "%"), vtag("再漲停 " + S.again + "%"), vtag("⚠️ 隔天不追高", "warn")));
+    c.appendChild(tip("為什麼不追", "多半在開盤跳空就反映，盤中常拉回：漲停股隔天不追高，候選的開盤濾網也是這個原因。盤中最高是跟開盤價比。", "lunote"));
+  }
   box.appendChild(c);
 }
 
@@ -1482,7 +1590,7 @@ function ovFutOI(box, O) {
       h("div", {class: "small meta"}, "資料到 " + md(pc[pc.length - 1][0]))));
     c.appendChild(g);
   }
-  c.appendChild(h("p", {class: "note"}, "紅＝淨多單、綠＝淨空單（近 20 日）。外資淨空單變多通常代表看壞後市或避險增加。P/C 未平倉比一般解讀：高於 100% 偏多、低於 100% 偏空，只是參考。"));
+  c.appendChild(tip("怎麼看", "紅＝淨多單、綠＝淨空單（近 20 日）。外資淨空單變多通常代表看壞後市或避險增加。P/C 未平倉比一般解讀：高於 100% 偏多、低於 100% 偏空，只是參考。", "oinote"));
   box.appendChild(c);
 }
 
@@ -1506,7 +1614,7 @@ function ovExr(box, O) {
     if (a.length > 10) c.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "其他 " + (a.length - 10) + " 檔")),
       h("div", {class: "exr", style: "padding:8px"}, a.slice(10).map(item))));
   });
-  c.appendChild(h("p", {class: "note"}, "★＝今日候選或你追蹤的股票。除權息當天的開盤參考價會先扣掉股利，漲跌幅、停損停利要用新的參考價算。括號是現金殖利率。"));
+  c.appendChild(tip("說明", "★＝今日候選或你追蹤的股票。除權息當天的開盤參考價會先扣掉股利，漲跌幅、停損停利要用新的參考價算。括號是現金殖利率。", "exrnote"));
   box.appendChild(c);
 }
 
@@ -1538,13 +1646,6 @@ function briefOf(m) {
   if (m.bigChg != null && Math.abs(m.bigChg) >= 0.3) add("🐳", "大戶" + (m.bigChg > 0 ? "加碼 +" : "減碼 ") + fmt1(m.bigChg) + "%", m.bigChg > 0 ? "up" : "down");
   if (m.bias20 != null && m.bias20 >= 15) add("📏", "離月線 +" + m.bias20.toFixed(0) + "% 偏高", "warn");
   return t;
-}
-function briefLine(m, tags) {
-  var w = [];
-  if (m.chg != null) w.push((m.chg >= 0 ? "收漲 " : "收跌 ") + Math.abs(m.chg).toFixed(1) + "%");
-  tags.filter(function (x) { return x.ic !== "💰" && x.ic !== "⛔" && x.ic !== "⚠️"; }).slice(0, 3).forEach(function (x) { w.push(x.t); });
-  var warn = tags.filter(function (x) { return x.c === "warn"; }).map(function (x) { return x.t; });
-  return w.join("、") + "。" + (warn.length ? "留意：" + warn.join("、") + "。" : "");
 }
 function briefTags(tags) { return h("div", {class: "chips"}, tags.map(function (x) { return h("span", {class: "ic " + x.c}, x.ic + " " + x.t); })); }
 
@@ -1597,40 +1698,40 @@ function renderOutlook() {
   bar.appendChild(h("i", {style: "left:" + pct + "%"}));
   c1.appendChild(bar);
   c1.appendChild(h("div", {class: "biaslab"}, h("span", {}, "偏空"), h("span", {}, "中性"), h("span", {}, "偏多")));
-  c1.appendChild(h("div", {class: "notes2"}, (b.notes || []).map(function (n) { return h("div", {class: "note"}, "・" + n); })));
+  c1.appendChild(h("div", {class: "vts"}, (b.notes || []).map(function (n) {
+    var vix = n.indexOf("VIX") === 0, up = /[+＋]\d/.test(n), dn = /[-−]\d/.test(n);
+    return vtag((up ? "▲ " : dn ? "▼ " : "") + n, vix ? (up ? "warn" : "") : up ? "up" : dn ? "down" : "", vix ? "VIX 上升＝市場比較緊張" : null); })));
   var ms = O.market_state;
   if (ms) {
-    c1.appendChild(h("p", {class: "note"}, "🧭 盤勢狀態：" + ms.label + "（距20MA " + olPct(ms.dist20) + "・20日區間 " + ms.range20 + "%）" +
-      (ms.sweep ? "　⚡掃損標記：" + ms.sweep.date + " 跌破前20日低 " + fmt1(ms.sweep.prior_low) + "（" + ms.sweep.dip_pct + "%）後收回" : "　掃損標記：無（近3日未跌破前20日低後收回）") +
-      "　" + (ms.note || "")));
+    c1.appendChild(h("div", {class: "vts"}, vtag("🧭 " + ms.label, "key"), vtag("離月線 " + olPct(ms.dist20), olCls(ms.dist20)), vtag("20 日區間 " + ms.range20 + "%"), ms.sweep ? vtag("⚡ 跌破前低後收回", "warn") : null));
+    c1.appendChild(tip("盤勢狀態說明", (ms.sweep ? ms.sweep.date + " 跌破前 20 日低 " + fmt1(ms.sweep.prior_low) + "（" + ms.sweep.dip_pct + "%）後收回。" : "近 3 日沒有跌破前 20 日低後收回（掃損）。") + (ms.note || ""), "mstate"));
   }
   if (on("sum") && LIVE && LIVE.preopen && LIVE.preopen.date === new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Taipei"})) {
-    var pc = ovCard("🌅 開盤前報告", "08:45 自動整理・同步推 Discord");
-    pc.appendChild(h("p", {class: "note", style: "white-space:pre-line;font-size:15px"}, LIVE.preopen.text));
-    box.appendChild(pc);
+    box.appendChild(foldBox("早報", "🌅 開盤前報告", "08:45 整理，同步推 Discord", false, h("p", {class: "note", style: "white-space:pre-line;font-size:15px"}, LIVE.preopen.text)));
   }
   if (on("sum")) { box.appendChild(c1); box.appendChild(futCard()); }
   // 美股隔夜
   var usDate = ""; Object.keys(O.us || {}).forEach(function (k) { if (O.us[k].date > usDate) usDate = O.us[k].date; });
-  var c2 = ovCard("美股隔夜", "Yahoo Finance 日收盤" + (usDate ? "・美東 " + usDate + " 收盤（台灣時間隔日凌晨）" : ""));
-  var t = h("table", {class: "irk"}, h("tr", {}, h("th", {}, "指數"), h("th", {}, "收盤"), h("th", {}, "隔夜"), h("th", {}, "5日")));
+  var c2 = ovCard("美股隔夜", usDate ? "美東 " + md(usDate) + " 收盤" : ""), usMx = 0;
+  Object.keys(O.us || {}).forEach(function (k) { if (k !== "^VIX") usMx = Math.max(usMx, Math.abs(O.us[k].chg || 0)); });
+  var t = h("div", {class: "dvs"});
   [["^SOX", "費半"], ["^NDQ", "Nasdaq"], ["^SPX", "S&P 500"], ["TSM.US", "台積電ADR"], ["^VIX", "VIX"]].forEach(function (s) {
     var u = (O.us || {})[s[0]];
     if (!u) return;
-    t.appendChild(h("tr", {}, h("td", {}, s[1]), h("td", {}, fmt1(u.close)),
-      h("td", {class: s[0] === "^VIX" ? olCls(-u.chg) : olCls(u.chg)}, olPct(u.chg)),
-      h("td", {class: s[0] === "^VIX" ? olCls(-u.chg5) : olCls(u.chg5)}, olPct(u.chg5))));
+    var vix = s[0] === "^VIX", rw = divRow(s[1], u.chg, vix ? 15 : Math.max(usMx, 1), null, vix ? olCls(-u.chg) : null);
+    rw.firstChild.appendChild(h("div", {class: "tag"}, fmt1(u.close))); rw.lastChild.appendChild(h("div", {class: "tag"}, "5日 " + olPct(u.chg5)));
+    t.appendChild(rw);
   });
-  c2.appendChild(h("div", {class: "wrap"}, t));
+  if (O.night_chg != null) t.appendChild(divRow("台指夜盤", O.night_chg, Math.max(usMx, 1)));
+  c2.appendChild(t);
   var sox = soxChart((O.us || {})["^SOX"] && O.us["^SOX"].series); if (sox) c2.appendChild(sox);
-  if (O.night_chg != null) c2.appendChild(h("p", {class: "note"}, "台指夜盤 " + olPct(O.night_chg) + "（夜盤收盤後更新）"));
-  c2.appendChild(h("p", {class: "note"}, "近兩年統計：費半單日跌逾 2% 時，台股隔日平均 −1.55%、81% 收跌；S&P 跌逾 2% 時平均 −2.82%。"));
+  c2.appendChild(tip("美股大跌時台股怎麼走", "近兩年統計：費半單日跌逾 2% 時，台股隔日平均 −1.55%、81% 收跌；S&P 跌逾 2% 時平均 −2.82%。資料是 Yahoo Finance 日收盤；台指夜盤收盤後更新。VIX 上升代表市場緊張，所以用綠色，刻度也跟其他列不同。", "usnote"));
   if (on("sum")) box.appendChild(c2);
   // 選擇權策略建議
   var op = O.options;
   if (op) {
     var c5 = ovCard("選擇權策略建議", "依綜合偏向＋波浪＋斐波那契共振；TXO 台指選擇權");
-    (op.context || []).forEach(function (s) { c5.appendChild(h("p", {class: "note"}, "・" + s)); });
+    if ((op.context || []).length) c5.appendChild(tip("依據：波動率、未平倉", op.context.map(function (s) { return h("p", {}, "・" + s); }), "optctx"));
     (op.plans || []).forEach(function (p) {
       c5.appendChild(h("h4", {}, p.name));
       var lc = h("div", {class: "chips"});
@@ -1654,9 +1755,8 @@ function renderOutlook() {
         st.appendChild(h("span", {class: "chip"}, "損益圖未計權利金"));
       }
       c5.appendChild(st);
-      c5.appendChild(h("p", {class: "note"}, p.why));
-      (p.profit || []).forEach(function (s) { c5.appendChild(h("p", {class: "note"}, "・" + s)); });
-      c5.appendChild(h("p", {class: "note"}, h("b", {}, "失效點："), p.invalid));
+      c5.appendChild(h("p", {class: "note"}, h("b", {}, "❌ 失效點："), p.invalid));
+      c5.appendChild(tip("為什麼、怎麼出場", [h("p", {}, p.why), (p.profit || []).map(function (s) { return h("p", {}, "・" + s); })], "opt" + p.name));
     });
     c5.appendChild(h("p", {class: "note"}, op.note || ""));
   }
@@ -1664,7 +1764,7 @@ function renderOutlook() {
   var c3 = ovCard("波浪預測", "加權指數日收盤；自動判讀僅供參考");
   var cv = h("div", {class: "tvchart"});
   c3.appendChild(cv);
-  c3.appendChild(h("p", {class: "note"}, O.state || ""));
+  if (O.state) c3.appendChild(tip("判讀", O.state, "wvstate"));
   var imp = O.wave && O.wave.impulse;
   if (imp) {
     var wt = h("table", {class: "irk"}, h("tr", {}, h("th", {}, "浪"), h("th", {}, "日期"), h("th", {}, "點位")));
@@ -1675,29 +1775,26 @@ function renderOutlook() {
       if (corr.b_end) wt.appendChild(h("tr", {}, h("td", {}, "B（回檔 " + Math.round(corr.b_end.retr * 100) + "%）"), h("td", {}, corr.b_end.date), h("td", {}, fmt1(corr.b_end.price))));
       if (corr.c_end) wt.appendChild(h("tr", {}, h("td", {}, "C"), h("td", {}, corr.c_end.date), h("td", {}, fmt1(corr.c_end.price))));
     }
-    c3.appendChild(h("div", {class: "wrap"}, wt));
+    c3.appendChild(miniFold("各浪日期與點位", h("div", {class: "wrap"}, wt)));
     var num = function (t, c) { return h("b", {style: "color:" + c}, t); };
     var scoreCls = imp.score >= 0.7 ? "#2b8a3e" : imp.score >= 0.5 ? "#f08c00" : "#e03131";
-    c3.appendChild(h("p", {class: "note"}, "比率：第2浪回檔 ", num(Math.round(imp.ratios.w2_retr * 100) + "%", "#1c7ed6"),
+    c3.appendChild(tip("浪的比率", h("p", {}, "第2浪回檔 ", num(Math.round(imp.ratios.w2_retr * 100) + "%", "#1c7ed6"),
       "、第3浪＝第1浪×", num(imp.ratios.w3_w1, "#9775fa"), "、第4浪回檔 ", num(Math.round(imp.ratios.w4_retr * 100) + "%", "#20bfa5"),
-      "、第5浪＝第1浪×", num(imp.ratios.w5_w1, "#f08c00"), "（貼合度 ", num(imp.score, scoreCls), "）"));
+      "、第5浪＝第1浪×", num(imp.ratios.w5_w1, "#f08c00"), "（貼合度 ", num(imp.score, scoreCls), "）"), "wvratio"));
   }
   var wf = O.wave_forecast;
   if (wf) {
     c3.appendChild(h("h4", {}, "下一浪預測（多尺度 " + (wf.agree || "") + "）"));
-    (wf.lines || []).forEach(function (s) { c3.appendChild(h("p", {class: "note"}, "・" + s)); });
     if ((wf.targets || []).length) {
-      var tt = h("table", {class: "irk"}, h("tr", {}, h("th", {}, "波浪目標"), h("th", {}, "價位"), h("th", {}, "距現價")));
-      wf.targets.forEach(function (t) {
-        tt.appendChild(h("tr", {}, h("td", {}, t.label), h("td", {}, fmt1(t.price)),
-          h("td", {class: olCls(t.price - O.taiex.close)}, olPct((t.price / O.taiex.close - 1) * 100))));
-      });
-      c3.appendChild(h("div", {class: "wrap"}, tt));
+      var tt = h("div", {class: "dvs"}), far = function (t) { return (t.price / O.taiex.close - 1) * 100; }, tmx = Math.max.apply(null, wf.targets.map(function (t) { return Math.abs(far(t)); }));
+      wf.targets.forEach(function (t) { var r = divRow(t.label, far(t), tmx, fmt1(t.price)); r.lastChild.appendChild(h("div", {class: "tag"}, "距現價 " + olPct(far(t)))); tt.appendChild(r); });
+      c3.appendChild(tt);
     }
+    if ((wf.lines || []).length) c3.appendChild(tip("確認與失效條件", wf.lines.map(function (s) { return h("p", {}, "・" + s); }), "wvlines"));
     if ((wf.scales || []).length) {
-      c3.appendChild(h("p", {class: "note"}, "各尺度：" + wf.scales.map(function (s) {
-        return s.found ? Math.round(s.pct * 100) + "% " + (s.up ? "上升" : "下降") + "・" + s.state : Math.round(s.pct * 100) + "% 無合格五波";
-      }).join("；")));
+      c3.appendChild(h("div", {class: "vts"}, wf.scales.map(function (s) {
+        return s.found ? h("span", {class: "vt wrap " + (s.up ? "up" : "down")}, (s.up ? "▲ " : "▼ ") + Math.round(s.pct * 100) + "% " + s.state) : vtag(Math.round(s.pct * 100) + "% 無合格五波", "nd");
+      })));
     }
   }
   // 斐波那契數列（獨立卡：共振區階梯圖＋回測可信度）
@@ -2151,17 +2248,18 @@ function renderInst() {
   box.appendChild(h("div", {class: "seg2"}, ["f", "i", "d", "t"].map(function (k) {
     return h("button", {class: k === who ? "on" : "", onclick: function () { state.instWho = k; render(); }}, names[k]);
   })));
-  box.appendChild(h("p", {class: "meta"}, "資料日 " + R.date + "（上市＋上櫃普通股，單位：張；金額以收盤價估算）"));
+  box.appendChild(h("div", {class: "vts"}, vtag("資料 " + md(R.date)), vtag("單位：張"), vtag("金額用收盤價估")));
   var streak = {f: "fDays", i: "iDays"}[who];
   var table = function (title, rows, dir) {
-    box.appendChild(h("h3", {}, names[who] + title + " 前 " + rows.length + " 名"));
+    box.appendChild(h("h3", {}, (dir > 0 ? "🔴 " : "🟢 ") + names[who] + title + " 前 " + rows.length + " 名"));
+    var vmx = Math.max.apply(null, [1].concat(rows.map(function (r) { return Math.abs(r[3] || 0); })));
     if (!rows.length) { box.appendChild(h("p", {class: "note"}, "沒有資料。")); return; }
     var t = h("table", {class: "irk"}, h("tr", {}, h("th", {}, "#"), h("th", {}, "股票"), h("th", {}, "張數"), h("th", {}, "金額(億)"), streak ? h("th", {}, "連續") : null));
     rows.forEach(function (r, n) {
       var s = BY_CODE[r[0]], days = s && streak ? s.p.e[streak] : null;
       t.appendChild(h("tr", {class: s ? "clk" : "", onclick: s ? function () { openDetail(r[0]); } : null},
         h("td", {class: "meta"}, n + 1),
-        h("td", {}, h("b", {}, r[0]), " " + r[1], h("div", {class: "tag"}, mktName(r[2]) + (s && s.p.sec ? "　" + s.p.sec : ""))),
+        h("td", {}, h("b", {}, r[0]), " " + r[1], h("div", {class: "sfbar", style: "margin:5px 0 2px"}, h("i", {class: dir > 0 ? "in" : "out", style: "width:" + pc1(Math.abs(r[3] || 0) / vmx * 100)}))),
         h("td", {class: dir > 0 ? "up" : "down"}, (r[3] > 0 ? "+" : "") + fi(r[3])),
         h("td", {class: dir > 0 ? "up" : "down"}, r[4] == null ? "—" : (r[4] > 0 ? "+" : "") + r[4].toFixed(2)),
         streak ? h("td", {class: "meta"}, days ? (days > 0 ? "連買 " + days : "連賣 " + -days) + " 日" : "—") : null));
@@ -2170,7 +2268,7 @@ function renderInst() {
   };
   table("買超", R[who].buy, 1);
   table("賣超", R[who].sell, -1);
-  box.appendChild(h("p", {class: "note"}, "外資不含外資自營商；自營商含自行買賣與避險。「連續」只算成交額較大的股票，天數依已累積的資料計算。點股票看 K 線。"));
+  box.appendChild(tip("說明", "外資不含外資自營商；自營商含自行買賣與避險。「連續」只算成交額較大的股票，天數依已累積的資料計算。點股票看 K 線。", "instnote"));
   return box;
 }
 
@@ -2179,7 +2277,7 @@ function chipBox(box) {
   var C = MARKET.ov && MARKET.ov.chip;
   if (!C) return;
   box.appendChild(h("h2", {class: "ptitle"}, "🎯 籌碼追蹤"));
-  box.appendChild(h("p", {class: "meta"}, "資料日 " + C.date + "｜外資、投信買賣超明顯變化的個股 " + C.total + " 檔（占當日成交量 %，金額以收盤價估）"));
+  box.appendChild(h("div", {class: "vts"}, vtag("資料 " + md(C.date)), vtag("明顯變化 " + C.total + " 檔"), vtag("長條＝占當天成交量")));
   var N = C.names, S = C.stats || {}, B = S.base || {};
   var pct = function (x) { return x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(1) + "%"; };
   var who = state.chipKind && C.groups[state.chipKind] ? state.chipKind : Object.keys(C.groups)[0];
@@ -2190,17 +2288,20 @@ function chipBox(box) {
   var st = S[who];
   if (st && B.d5 != null) {
     var ex = st.d5 != null ? st.d5 - B.d5 : null;
-    box.appendChild(h("p", {class: "note"}, "近 " + C.days + " 個交易日同規則 " + st.n + " 次：隔日平均 " + pct(st.d1) + "（上漲 " + st.w1 + "%）、5 日平均 " + pct(st.d5) +
-      "（上漲 " + st.w5 + "%）；同期全部股票 5 日 " + pct(B.d5) + " → " + (ex == null ? "" : (ex >= 0 ? "比大盤好 " : "比大盤差 ") + Math.abs(ex).toFixed(1) + " 個百分點") + "（未扣成本）"));
+    box.appendChild(h("div", {class: "card flat vc"}, h("div", {class: "vts", style: "margin-top:0"}, h("b", {}, "過去這樣選的結果"), ex == null ? null : vtag((ex >= 0 ? "▲ 比全部股票好 " : "▼ 比全部股票差 ") + Math.abs(ex).toFixed(1) + " 點", ex >= 0 ? "up" : "down"), vtag("未扣成本", "warn")),
+      winHead(), winRow("隔天", {n: st.n, win: st.w1, avg: st.d1}, 0, " 次"), winRow("5 天後", {n: st.n5 != null ? st.n5 : st.n, win: st.w5, avg: st.d5}, 0, " 次"), winRow("全部股票 5 天", {n: B.n5, win: B.w5, avg: B.d5}, 0, " 次"),
+      h("div", {class: "tag"}, "近 " + C.days + " 個交易日")));
   }
+  var cmx = Math.max.apply(null, [5].concat(C.groups[who].map(function (r) { return Math.max(Math.abs(r.fp || 0), Math.abs(r.tp || 0)); })));
   C.groups[who].forEach(function (r) {
-    var s = BY_CODE[r.c];
-    box.appendChild(h("div", {class: "card clk", style: "padding:10px 12px;margin:8px 0", onclick: s ? function () { openDetail(r.c); } : null},
-      h("div", {}, h("b", {}, r.c + " " + r.n), " ", h("span", {class: cls(r.chg)}, r.close + "（" + pct(r.chg) + "）"),
-        h("span", {class: "tag", style: "margin-left:6px"}, r.sec || "")),
-      h("div", {class: "meta"}, "外資 ", h("b", {class: cls(r.f)}, (r.f > 0 ? "+" : "") + fi(r.f) + " 張"), "（" + pct(r.fp) + "，" + (r.fDays > 0 ? "連買 " + r.fDays : r.fDays < 0 ? "連賣 " + -r.fDays : "—") + "）　投信 ",
-        h("b", {class: cls(r.t)}, (r.t > 0 ? "+" : "") + fi(r.t) + " 張"), "（" + pct(r.tp) + "，" + (r.tDays > 0 ? "連買 " + r.tDays : r.tDays < 0 ? "連賣 " + -r.tDays : "—") + "）　" + (r.amt > 0 ? "+" : "") + r.amt.toFixed(2) + " 億"),
-      h("div", {style: "margin-top:4px;font-size:.92em"}, "👉 " + r.adv)));
+    var s = BY_CODE[r.c], key = /(守|跌破|站上|留意|反彈到) ?([\d,.]*\d)/.exec(r.adv || ""), KW = {"守": "🛡 守 ", "跌破": "⚠️ 跌破 ", "站上": "🚀 站上 ", "留意": "🛡 守 ", "反彈到": "🧱 壓力 "};
+    var who2 = function (lab, v, p, d) { var w = divRow(lab, p, cmx, sgp(p)); w.lastChild.appendChild(h("div", {class: "tag"}, (v > 0 ? "+" : "") + fi(v) + " 張" + (d ? "・連" + (d > 0 ? "買 " : "賣 ") + Math.abs(d) : ""))); return w; };
+    box.appendChild(h("div", {class: "card vc", onclick: s ? function () { openDetail(r.c); } : null},
+      h("div", {class: "vch"}, h("div", {}, h("span", {class: "nm"}, r.c + " " + r.n), " ", h("span", {class: "tag"}, r.sec || "")),
+        h("div", {class: "pr"}, h("b", {class: cls(r.chg)}, r.close), " ", h("span", {class: "small " + cls(r.chg)}, pct(r.chg)))),
+      h("div", {class: "dvs"}, who2("外資", r.f, r.fp, r.fDays), who2("投信", r.t, r.tp, r.tDays)),
+      h("div", {class: "vts"}, vtag((r.amt > 0 ? "買 " : "賣 ") + Math.abs(r.amt).toFixed(1) + " 億", cls(r.amt)), key ? vtag(KW[key[1]] + key[2], "key") : null),
+      key ? tip("追蹤重點", r.adv, "chip" + who + r.c) : h("div", {class: "small"}, "👉 " + r.adv)));
   });
   var P = C.prev;
   if (P && P.rows.length) {
@@ -2214,7 +2315,8 @@ function chipBox(box) {
     });
     box.appendChild(t);
   }
-  box.appendChild(h("p", {class: "note"}, "規則：土洋同買＝外資、投信同買合計 ≥ 成交量 8%；投信轉買＝前 5 日沒買、今買 ≥ 3%；投信連買＝連 3 天以上、今買 ≥ 2%；外資轉買＝前 3 日都賣、今買 ≥ 8%；法人逆勢買＝合計買 ≥ 10% 但收跌 ≥ 1%；土洋同賣／投信轉賣為警示。只列近 5 日均成交值上市 1 億／上櫃 0.5 億以上、主角淨額 2000 萬以上。建議只是追蹤價位，不是買賣指令。"));
+  box.appendChild(tip("分類規則", "土洋同買＝外資、投信同買合計 ≥ 成交量 8%；投信轉買＝前 5 日沒買、今買 ≥ 3%；投信連買＝連 3 天以上、今買 ≥ 2%；外資轉買＝前 3 日都賣、今買 ≥ 8%；法人逆勢買＝合計買 ≥ 10% 但收跌 ≥ 1%；土洋同賣／投信轉賣為警示。只列近 5 日均成交值上市 1 億／上櫃 0.5 億以上、主角淨額 2000 萬以上。價位只是拿來追蹤，不是買賣指令。", "chiprule"));
+  box.appendChild(h("p", {class: "note"}, "價位只供追蹤，不是買賣指令。"));
 }
 
 // ---------- 查詢個股 ----------
@@ -2383,117 +2485,96 @@ function searchHits(t) {
   });
   return hits.slice(0, 30);
 }
-function planLines(x) {
+function planLines(x) {   // 三段計畫的完整文字（收在「數字與細節」）
   if (!x.plans || !x.plans.length) return null;
   var ic = {"可進": "🟢", "觀察": "🟡", "失效": "🔴"};
   var rows = x.plans.map(function (p) {
-    return h("div", {class: "tag"}, (ic[p.state] || "") + " " + p.label + " " + p.state +
-      "・進 " + f2(p.entryLow) + "–" + f2(p.entryHigh) + "・停損 " + f2(p.stop) +
+    return h("p", {}, h("b", {}, (ic[p.state] || "") + " " + p.label + " " + p.state), "・進 " + f2(p.entryLow) + "–" + f2(p.entryHigh) + "・停損 " + f2(p.stop) +
       "・目標 " + f2(p.target1) + "/" + f2(p.target2) + (p.rr != null ? "・rr " + p.rr : "") +
       (p.batches ? "・分批 " + p.batches.map(f2).join("/") : "") +
       "・移停 " + p.trail + "・" + p.timeStop +
       (p.invalid && p.invalid.length ? "（" + p.invalid.join("；") + "）" : ""));
   });
   if (x.instpv && !x.instpv.missing) { var d = x.instpv, sg = function (v, u) { return v == null ? "—" : (v > 0 ? "+" : "") + v + (u || ""); };
-    rows.push(h("div", {class: "tag"}, "🧭 方向 " + d.kind + " " + sg(d.score) + "（影子不計分）・外資20日 " + sg(d.f20, "張") + "（" + sg(d.fPct20, "%") + "）・投信20日 " + sg(d.t20, "張") + "（" + sg(d.tPct20, "%") + "）" +
+    rows.push(h("p", {}, "🧭 方向 " + d.kind + " " + sg(d.score) + "（影子不計分）・外資20日 " + sg(d.f20, "張") + "（" + sg(d.fPct20, "%") + "）・投信20日 " + sg(d.t20, "張") + "（" + sg(d.tPct20, "%") + "）" +
       (d.chg20 != null ? "・20日價 " + sg(d.chg20, "%") : "") + (x.ema ? "・EMA " + x.ema.ema12_26.state + (x.ema.signal ? "・🟢上穿" : "") : ""))); }
   else if (x.ema) { var e = x.ema, cr = function (c, lab) { return lab + c.state + (c.crossDaysAgo != null && c.crossDaysAgo <= 20 ? "（" + c.crossDaysAgo + "日前交叉）" : ""); };
-    rows.push(h("div", {class: "tag"}, "📈 EMA影子 " + cr(e.ema12_26, "12/26 ") + "・" + cr(e.ema50_200, "50/200 ") +
+    rows.push(h("p", {}, "📈 EMA影子 " + cr(e.ema12_26, "12/26 ") + "・" + cr(e.ema50_200, "50/200 ") +
       (e.volConfirm ? "・量能確認" : "・量能未確認") + (e.signal ? "・🟢上穿訊號" : ""))); }
   return rows;
+}
+function planScales(x) {   // 短中長三段各一條價位尺
+  var ic = {"可進": "🟢", "觀察": "🟡", "失效": "🔴"};
+  return (x.plans || []).map(function (p) {
+    var sc = priceScale({now: x.close, stop: p.stop, lo: p.entryLow, hi: p.entryHigh, label: p.label, marks: [{px: p.target1, c: "up", t: "目標 1"}, {px: p.target2, c: "up", t: "目標 2"}]});
+    sc.className += " sm";
+    return h("div", {class: "hz"}, h("div", {class: "s"}, (ic[p.state] || "⚪") + " " + p.label.split(" ")[0], h("div", {class: "tag"}, p.state)), sc,
+      h("div", {class: "r"}, h("b", {}, p.rr == null ? "—" : p.rr), h("div", {class: "tag"}, "風報")));
+  });
+}
+function swingCard(x, key, pass) {   // 波段推薦一檔（2026-12-31 改版：原本整排文字在手機上會擠出畫面）
+  var k = function (v, u) { return v == null ? "資料不足" : (v > 0 ? "+" : "") + v + (u || ""); }, n0 = function (v) { return v == null ? null : Math.round(v); };
+  var few = function (lab, v, txt, c) { return v == null ? vtag(lab + " 資料不足", "nd") : vtag(lab + " " + txt, c); };
+  return h("div", {class: "card vc", onclick: function () { if (BY_CODE[x.code]) openDetail(x.code); }},
+    h("div", {class: "vch"}, h("div", {}, h("span", {class: "nm"}, x.code + " " + x.name), " ", x.leader ? h("span", {class: "badge leader"}, "👑 龍頭") : null, x.mgWarn ? h("span", {class: "badge"}, "⚠️ 融資未退") : null,
+        pass == null ? null : h("span", {class: "badge" + (pass ? " ok" : "")}, pass ? "✅ 通過篩選" : "未通過篩選")),
+      h("div", {class: "pr"}, h("b", {}, x.close == null ? "—" : f2(x.close)), h("div", {class: "small tag"}, "收盤"))),
+    planScales(x),
+    h("div", {class: "vts"}, x.fpe != null ? vtag("本益比 " + x.pe + " → " + x.fpe, "", "今年 → 明年（推估）") : few("本益比", x.pe, String(x.pe)),
+      x.g != null ? vtag("營收 " + k(n0(x.g), "%"), cls(x.g)) : null, x.mom != null ? vtag("EPS 動能 " + k(n0(x.mom), "%"), cls(x.mom)) : null,
+      few("離高點", x.dd, n0(x.dd) + "%", cls(x.dd)), few("季線", x.ma60, k(x.ma60, "%"), cls(x.ma60)),
+      x.rsi == null ? null : vtag("RSI " + x.rsi + (x.rsi < 30 ? " 超賣" : x.rsi > 70 ? " 過熱" : ""), x.rsi < 30 || x.rsi > 70 ? "warn" : "")),
+    tip("數字與細節", [planLines(x),
+      h("p", {}, "📐 月線 " + k(x.ma20, "%") + "・季線 " + k(x.ma60, "%") + (x.volr == null ? "" : "・量比 " + x.volr) + (x.mgChg == null ? "" : "・融資 " + k(x.mgChg, "張")) + (x.bigChg == null ? "" : "・大戶 " + k(x.bigChg, "%")) +
+        (x.revMoM == null ? "" : "・營收月增 " + k(n0(x.revMoM), "%") + (x.accel > 5 ? "（加速）" : ""))),
+      h("p", {}, "🏰 " + [x.leader ? "產業龍頭" : "", x.roe == null ? "" : "ROE " + x.roe + "%", x.dy == null ? "" : "殖利率 " + x.dy + "%", x.pb == null ? "" : "股價淨值比 " + x.pb, x.ig == null ? "" : "隱含成長 " + x.ig + "%/年"].filter(Boolean).join("・"))], "sw" + key + x.code));
 }
 function swingBox() {
   var S = MARKET.swing;
   if (!S || !S.groups || !S.groups.length) return null;
   var box = h("div", {});
-  box.appendChild(h("p", {class: "note"}, "⚠️ 2027 情境：資本支出調降、AI 零組件砍單、算力供給過剩——AI 波段部位嚴格停損、不追高 PE；相對受惠看 AI 應用/邊緣運算等非資本支出族群。"));
-  box.appendChild(h("p", {class: "note"}, "從近半年高點回檔 10% 以上、目前本益比不在景氣高峰，再依明年本益比、營收成長和 EPS 動能排名；PE 為明年估計。隱含成長＝葛拉漢倒推（Y=台灣10年公債1.93%，利率低故普遍偏低，看相對不看絕對，先顯示不計分）。資料日 " + S.date + "，共 " + S.n + " 檔通過。"));
-  box.appendChild(h("p", {class: "note"}, "🧭 短中長計畫（影子顯示、非投資建議）：🟢可進需 rr≥1.8 且融資未退；停損/分批停利/移動停利/時間停損先寫好，進場靠選股、出場靠紀律。可進計畫落檔追蹤 20/60/120 日。"));
-  var table = function (gs) {
-    var d = h("div", {});
-    gs.forEach(function (g) {
-      d.appendChild(h("div", {class: "tag", style: "margin:8px 0 0"}, g.sec + "（" + g.n + " 檔通過）"));
-      g.items.forEach(function (x) {
-        d.appendChild(h("div", {class: "srow", onclick: function () { if (BY_CODE[x.code]) openDetail(x.code); }},
-          h("div", {class: "sl"}, h("div", {}, h("b", {}, x.code), " " + x.name, x.leader ? h("span", {class: "badge leader"}, "👑 產業龍頭") : null, x.mgWarn ? h("span", {class: "badge"}, "⚠️ 融資未退") : null),
-            h("div", {class: "tag"}, "營收 +" + Math.round(x.g) + "%" + (x.revMoM != null ? "（月增 " + (x.revMoM > 0 ? "+" : "") + Math.round(x.revMoM) + "%" + (x.accel > 5 ? "・加速" : "") + "）" : "") + "　EPS動能 " + (x.mom > 0 ? "+" : "") + Math.round(x.mom) + "%　回檔 " + Math.round(x.dd) + "%")),
-            h("div", {class: "tag"}, "📐 " + (x.ma20 == null ? "" : "月線" + (x.ma20 >= 0 ? "上 +" : "下 ") + x.ma20 + "%") +
-              (x.ma60 == null ? "" : "・季線" + (x.ma60 >= 0 ? "上 +" : "下 ") + x.ma60 + "%") +
-              (x.rsi == null ? "" : "・RSI " + x.rsi + (x.rsi < 30 ? " 超賣" : x.rsi > 70 ? " 過熱" : "")) +
-              (x.volr == null ? "" : "・量比 " + x.volr) +
-              (x.mgChg == null ? "" : "・融資 " + (x.mgChg > 0 ? "+" : "") + x.mgChg + "張") +
-              (x.bigChg == null ? "" : "・大戶 " + (x.bigChg > 0 ? "+" : "") + x.bigChg + "%")),
-            h("div", {class: "tag"}, "🏰 " + (x.leader ? "產業龍頭・" : "") +
-              (x.roe == null ? "" : "ROE " + x.roe + "%") +
-              (x.dy == null ? "" : "・殖利率 " + x.dy + "%") +
-              (x.pb == null ? "" : "・股價淨值比 " + x.pb) +
-              (x.ig == null ? "" : "・隱含成長 " + x.ig + "%/年")),
-            planLines(x),
-          h("div", {class: "sr"}, h("b", {}, "PE " + x.fpe), h("div", {class: "tag"}, "今 " + x.pe + "　收 " + f2(x.close)))));
-      });
-    });
-    return d;
+  box.appendChild(h("div", {class: "vts"}, vtag("資料 " + md(S.date)), vtag("通過 " + S.n + " 檔"), vtag("⚠️ 還沒回測，不是買賣建議", "warn")));
+  box.appendChild(h("p", {class: "warn"}, "⚠️ 2027 情境：AI 波段部位嚴設停損、不追高本益比"));
+  box.appendChild(tip("圖怎麼看", h("div", {}, h("p", {}, "每檔三條線是短、中、長三段計畫：虛線塊＝停損、藍色＝進場區、紅線＝目標，黑色箭頭＝收盤價。🟢 可進、🟡 觀察、🔴 失效；可進要風報 1.8 以上而且融資已退。"),
+    h("p", {}, "停損、分批停利、移動停利、時間停損先寫好，進場靠選股、出場靠紀律。可進的計畫會追蹤 20/60/120 日，目前只顯示、不計分。")), "swhow"));
+  box.appendChild(tip("怎麼選的、2027 情境", h("div", {}, h("p", {}, "從近半年高點回檔 10% 以上、目前本益比不在景氣高峰，再依明年本益比、營收成長和 EPS 動能排名。明年本益比是推估。隱含成長＝葛拉漢倒推（Y=台灣10年公債1.93%，利率低故普遍偏低，看相對不看絕對，先顯示不計分）。"),
+    h("p", {}, "資本支出調降、AI 零組件砍單、算力供給過剩時，相對受惠看 AI 應用、邊緣運算等非資本支出族群。")), "swwhy"));
+  var table = function (gs, key) {
+    return h("div", {}, gs.map(function (g) { return [h("div", {class: "vts", style: "margin-top:12px"}, h("b", {}, g.sec), vtag("通過 " + g.n + " 檔")), g.items.map(function (x) { return swingCard(x, key + g.sec); })]; }));
   };
   if (S.ai && S.ai.items && S.ai.items.length)
-    box.appendChild(table([{sec: "🤖 AI 概念股（波段前 " + S.ai.items.length + "）", n: S.ai.n, items: S.ai.items}]));
+    box.appendChild(table([{sec: "🤖 AI 概念股前 " + S.ai.items.length, n: S.ai.n, items: S.ai.items}], "ai"));
   if (S.ai && S.ai.cats && S.ai.cats.length) {
     box.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "🗺️ AI 產業鏈分類（每類前 2）")),
       h("div", {style: "padding:0 8px 6px"}, table(S.ai.cats.filter(function (c) { return c.items.length; })
-        .map(function (c) { return {sec: c.cat, n: c.n, items: c.items}; })))));
+        .map(function (c) { return {sec: c.cat, n: c.n, items: c.items}; }), "cat"))));
   }
-  if (S.themes && S.themes.length) {
-    var td = h("div", {});
-    S.themes.forEach(function (t) {
-      td.appendChild(h("div", {class: "tag", style: "margin:8px 0 0"}, t.cat));
-      t.items.forEach(function (x) {
-        td.appendChild(h("div", {class: "srow", onclick: function () { if (BY_CODE[x.code]) openDetail(x.code); }},
-          h("div", {class: "sl"}, h("div", {}, h("b", {}, x.code), " " + x.name,
-            h("span", {class: "badge"}, x.pass ? "✅ 通過波段篩選" : "未通過波段篩選")),
-            h("div", {class: "tag"}, "📐 " + (x.ma20 == null ? "" : "月線" + (x.ma20 >= 0 ? "上 +" : "下 ") + x.ma20 + "%") +
-              (x.ma60 == null ? "" : "・季線" + (x.ma60 >= 0 ? "上 +" : "下 ") + x.ma60 + "%") +
-              (x.rsi == null ? "" : "・RSI " + x.rsi + (x.rsi < 30 ? " 超賣" : x.rsi > 70 ? " 過熱" : "")) +
-              (x.dd == null ? "" : "・回檔 " + x.dd + "%") +
-              (x.mgChg == null ? "" : "・融資 " + (x.mgChg > 0 ? "+" : "") + x.mgChg + "張") +
-              (x.bigChg == null ? "" : "・大戶 " + (x.bigChg > 0 ? "+" : "") + x.bigChg + "%")),
-            h("div", {class: "tag"}, "🏰 " + (x.roe == null ? "" : "ROE " + x.roe + "%") +
-              (x.dy == null ? "" : "・殖利率 " + x.dy + "%") +
-              (x.pb == null ? "" : "・股價淨值比 " + x.pb) +
-              (x.ig == null ? "" : "・隱含成長 " + x.ig + "%/年")),
-            planLines(x)),
-          h("div", {class: "sr"}, h("b", {}, x.pe == null ? "PE —" : "PE " + x.pe),
-            h("div", {class: "tag"}, x.close == null ? "" : "收 " + f2(x.close)))));
-      });
-    });
-    box.appendChild(h("details", {class: "grp", open: ""}, h("summary", {}, h("span", {class: "gname"}, "🎯 2027 三主題追蹤（資安／太空／ASIC，先觀察不計分）")),
-      h("div", {style: "padding:0 8px 6px"}, td)));
-  }
+  if (S.themes && S.themes.length) box.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "🎯 2027 三主題追蹤"), h("span", {class: "gsub"}, "資安・太空・ASIC，先觀察不計分")),
+    h("div", {style: "padding:0 8px 6px"}, S.themes.map(function (t) { return [h("div", {class: "vts", style: "margin-top:12px"}, h("b", {}, t.cat)), t.items.map(function (x) { return swingCard(x, "th" + t.cat, !!x.pass); })]; }))));
   if (S.perf && S.perf.days) {
-    var pf = function (k, lab) { var x = S.perf[k]; return x && x.n ? lab + " 平均 " + (x.avg > 0 ? "+" : "") + x.avg + "%（" + x.n + " 筆・勝率 " + x.win + "%）" : lab + " 累積中"; };
-    box.appendChild(h("p", {class: "note"}, "📈 AI 前5 入選後績效（已記錄 " + S.perf.days + " 天）：" + pf("d5", "5日") + "・" + pf("d10", "10日") + "・" + pf("d20", "20日")));
-    if (S.perf.plans) { var pp = S.perf.plans, pf2 = function (k, lab) { var x = pp[k]; return x && x.n ? lab + " 平均 " + (x.avg > 0 ? "+" : "") + x.avg + "%（" + x.n + " 筆・勝率 " + x.win + "%）" : lab + " 累積中"; };
-      box.appendChild(h("p", {class: "note"}, "🧭 可進計畫影子績效（含成本）：" + pf2("d20", "20日") + "・" + pf2("d60", "60日") + "・" + pf2("d120", "120日"))); }
-    if (S.perf.dir) { var dk = function (k) { var x = (S.perf.dir.d20 || {})[k]; return k + (x && x.n ? "20日 " + (x.avg > 0 ? "+" : "") + x.avg + "%（" + x.n + "事件・勝率 " + x.win + "%）" : "20日累積中"); };
-      box.appendChild(h("p", {class: "note"}, "🧭 法人價量方向分影子（事件去重、含成本、不計分）：已記錄 " + (S.perf.dirEvents || 0) + " 事件・" + dk("支撐") + "・" + dk("中性") + "・" + dk("出貨") + "・" + dk("逆勢接") + "；滿60日且事件≥30才評估升級。")); }
+    var pf = S.perf, d20 = (pf.dir || {}).d20 || {}, body = h("div", {}, winHead("AI 前 5 入選後"), [["5 日", pf.d5], ["10 日", pf.d10], ["20 日", pf.d20]].map(function (r) { return winRow(r[0], r[1], 20); }));
+    if (pf.plans) { body.appendChild(winHead("可進計畫")); [["20 日", pf.plans.d20], ["60 日", pf.plans.d60], ["120 日", pf.plans.d120]].forEach(function (r) { body.appendChild(winRow(r[0], r[1], 30)); }); }
+    if (pf.dir) { body.appendChild(winHead("法人方向（20 日）")); ["支撐", "中性", "出貨", "逆勢接"].forEach(function (z) { body.appendChild(winRow(z, d20[z], 30)); }); }
+    body.appendChild(tip("說明", "可進計畫和法人方向含成本、事件去重、不計分；滿 60 日且事件 30 筆以上才評估升級。法人方向已記錄 " + (pf.dirEvents || 0) + " 事件。", "swperf"));
+    box.appendChild(foldBox("績效", "入選後表現", "已記錄 " + pf.days + " 天", false, body));
   }
   if (S.orders && (S.orders.ict || S.orders.elec)) {
-    var od = function (o) { return o ? Math.round(o.usd_m / 100) / 10 + " 億美元（年增 " + (o.yoy > 0 ? "+" : "") + o.yoy + "%、月增 " + (o.mom > 0 ? "+" : "") + o.mom + "%）" : "—"; };
-    var ym = (S.orders.ict || S.orders.elec).ym;
-    box.appendChild(h("p", {class: "note"}, "📦 外銷訂單（" + ym + "，經濟部）：資通產品 " + od(S.orders.ict) + "・電子產品 " + od(S.orders.elec) + "。接單領先出貨 1～2 個月，年增轉弱＝AI 訂單需求降溫訊號。"));
+    var od = function (lab, o) { return o ? h("div", {}, h("b", {}, lab + " " + Math.round(o.usd_m / 100) / 10 + " 億美元"), h("div", {class: "dvs"}, divRow("年增", o.yoy, 100, sgp(o.yoy)), divRow("月增", o.mom, 100, sgp(o.mom)))) : null; };
+    box.appendChild(foldBox("訂單", "📦 外銷訂單", (S.orders.ict || S.orders.elec).ym + "・經濟部", false, h("div", {}, od("資通產品", S.orders.ict), od("電子產品", S.orders.elec),
+      tip("怎麼看", "接單領先出貨 1～2 個月，年增轉弱＝AI 訂單需求降溫訊號。", "sword"))));
   }
   if (S.cmp && S.cmp.ai && S.cmp.oth) {
-    var A = S.cmp.ai, O = S.cmp.oth;
-    box.appendChild(h("p", {class: "note"}, "AI vs 其他產業（通過名單中位數）：" +
-      "通過 " + A.n + " vs " + O.n + " 檔・分數 " + A.score + " vs " + O.score +
-      "・明年PE " + A.fpe + " vs " + O.fpe + "・營收成長 +" + A.g + "% vs +" + O.g +
-      "%・月增 +" + A.revMoM + "% vs +" + O.revMoM + "%・回檔 " + A.dd + "% vs " + O.dd + "%"));
+    var A = S.cmp.ai, O = S.cmp.oth, vs = function (lab, a, b, u) { var mx = Math.max(Math.abs(a), Math.abs(b)) || 1, r = function (n, v) { return h("div", {class: "hb", style: "cursor:default;padding:2px 0"}, h("span", {class: "tag"}, n), h("span", {class: "tr"}, h("i", {style: "width:" + pc1(Math.abs(v) / mx * 100)})), h("b", {}, v + (u || ""))); };
+      return h("div", {style: "margin:8px 0"}, h("b", {class: "small"}, lab), r("AI", a), r("其他", b)); };
+    box.appendChild(foldBox("比較", "🤖 AI 和其他產業", "通過名單的中位數", false, h("div", {}, vs("通過檔數", A.n, O.n), vs("分數", A.score, O.score), vs("明年本益比", A.fpe, O.fpe), vs("營收成長", A.g, O.g, "%"), vs("營收月增", A.revMoM, O.revMoM, "%"), vs("離高點", A.dd, O.dd, "%"))));
   }
-  box.appendChild(table(S.groups.slice(0, 4)));
-  if (S.groups.length > 4) box.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "其他 " + (S.groups.length - 4) + " 個產業")), h("div", {style: "padding:0 8px 6px"}, table(S.groups.slice(4)))));
-  var R = S.rules || {}, A = S.asof || {}, li = function (x) { return h("li", {}, x); };
+  box.appendChild(table(S.groups.slice(0, 4), "g"));
+  if (S.groups.length > 4) box.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "其他 " + (S.groups.length - 4) + " 個產業")), h("div", {style: "padding:0 8px 6px"}, table(S.groups.slice(4), "g"))));
+  var R = S.rules || {}, A2 = S.asof || {}, li = function (x) { return h("li", {}, x); };
   box.appendChild(h("details", {class: "grp"}, h("summary", {}, h("span", {class: "gname"}, "📐 篩選規則與說明")),
     h("div", {style: "padding:4px 12px 10px"}, h("ul", {class: "small"}, [
-      li("今年 EPS ≈ 前三季累計 EPS × 4/3（EPS 資料 " + (A.eps || "—") + "）"),
-      li("明年 EPS ≈ 今年 EPS ×（1 + 成長率）；成長率＝單月與累計營收年增的平均（營收 " + (A.revenue || "—") + "），計算時上限 40%"),
+      li("今年 EPS ≈ 前三季累計 EPS × 4/3（EPS 資料 " + (A2.eps || "—") + "）"),
+      li("明年 EPS ≈ 今年 EPS ×（1 + 成長率）；成長率＝單月與累計營收年增的平均（營收 " + (A2.revenue || "—") + "），計算時上限 40%"),
       li("條件：近20日均成交上市 ≥ 1 億／上櫃 ≥ 0.5 億、營收成長 ≥ " + R.min_g + "%、單月營收年增 ≥ 0、明年本益比 " + (R.fpe || [5, 20]).join("～") + " 倍、PEG ≤ " + R.max_peg),
       li("EPS 動能＝今年年化 EPS ÷ 近四季 EPS − 1，需 ≥ " + R.min_mom + "%；回檔＝距近半年高點，需 ≤ " + R.max_dd + "%"),
       li("目前本益比 < " + R.min_pe + " 倍的排除：多半是景氣循環高峰（如記憶體），獲利難再成長"),
@@ -2565,14 +2646,15 @@ function intraBox() {
   }
   var cur = presets.filter(function (pr) { return pr[0] === intraPreset; })[0] || presets[0];
   var hit = rows.filter(cur[2]).sort(cur[3]).slice(0, 30);
-  box.appendChild(h("p", {class: "note"}, cur[1] + "：共 " + rows.filter(cur[2]).length + " 檔（顯示前 " + hit.length + "）・即時報價約每 2 分鐘更新"));
-  if (!hit.length) box.appendChild(h("p", {class: "note"}, "目前沒有符合的股票。"));
+  box.appendChild(h("p", {class: "note"}, cur[1] + " " + rows.filter(cur[2]).length + " 檔" + (rows.filter(cur[2]).length > hit.length ? "（列前 " + hit.length + "）" : "") + "・約 2 分鐘更新"));
+  if (hit.length) box.appendChild(tip("圖怎麼看", "橫條是今天最低到最高，黑色是現在，藍點線是均價，橘線是昨高（在今天高低之間才畫）。"));
+  if (!hit.length) box.appendChild(h("p", {class: "nd0"}, "目前沒有符合的股票"));
   hit.forEach(function (r) {
-    var tags = [];
-    if (r.brk) tags.push("突破昨高");
-    if (r.vr != null) tags.push("量比 " + r.vr.toFixed(1));
-    tags.push("成交 " + f2(r.amt) + " 億");
-    box.appendChild(stockRow(r.s, tags.join("　")));
+    var row = stockRow(r.s, ""), yh = (r.s.p.h || []).filter(function (x) { return x; }).slice(-1)[0];
+    row.querySelector(".sl").style.flex = "1";
+    row.querySelector(".sl").appendChild(h("div", {class: "vts"}, r.brk ? vtag("🚀 過昨高", "up") : null, r.vr != null ? vtag("量 " + r.vr.toFixed(1) + " 倍", r.vr >= 2 ? "key" : "") : null, vtag(f1yi(r.amt))));
+    var dr = dayRange(r.q, yh); if (dr) row.querySelector(".sl").appendChild(dr);
+    box.appendChild(row);
   });
   return box;
 }
@@ -2620,6 +2702,7 @@ function renderSearch() {
 }
 
 // ---------- 今日候選 ----------
+function f1yi(v) { return v == null ? "—" : (v >= 100 ? Math.round(v).toLocaleString() : (+v).toFixed(1)) + " 億"; }
 function rulesBox() {
   var C = MARKET.criteria || {};
   var li = function (t) { return h("li", {}, t); };
@@ -2648,47 +2731,53 @@ function rulesBox() {
         li("接近漲停（漲停價 2% 內）的訊號會加註「不追」")]),
       h("p", {class: "note"}, "均價線是用約 15 秒一次的即時行情估算，和看盤軟體的數字會有一點差。")));
 }
-// 跌深好股（2026-12-29）：業績好、跌過頭的股票，搭配斐波列出參考進場、停損、不追價、出場
+// 跌深好股（2026-12-29；2026-12-31 改用價位尺）：業績好、跌過頭的股票，搭配斐波列出參考進場、停損、不追價、出場
 function reboundCard(r) {
-  var e = r.plan, o = r.orders, sg = function (v) { return (v > 0 ? "+" : "") + v + "%"; };
-  var ST = {zone: ["ok", "在進場區"], near: ["ok", "接近進場區"], pullback: ["", "等拉回"], watch: ["warn", "等轉強"], wait: ["", "先觀察"]}[r.state] || ["", r.state];
+  var e = r.plan, o = r.orders, sg = function (v) { return (v > 0 ? "+" : "") + v + "%"; }, q = quoteOf(r.code);
+  var ST = {zone: ["ok", "🎯 在進場區"], near: ["ok", "接近進場區"], pullback: ["", "⏳ 等拉回"], watch: ["warn", "👀 等轉強"], wait: ["", "✋ 先觀察"]}[r.state] || ["", r.state];
   var same = function (a) { return a && a.length ? "・近" + a.join("、") : ""; };
-  var cell = function (lab, val, sub, c) { return h("div", {class: "rbc"}, h("div", {class: "tag"}, lab), h("b", {class: c || ""}, val), sub ? h("div", {class: "tag"}, sub) : null); };
-  return h("div", {class: "card rbcard", onclick: function () { openDetail(r.code); }},
-    h("div", {class: "rbh"}, h("div", {}, h("b", {}, r.code + " " + r.name), h("span", {class: "badge " + ST[0]}, ST[1]), r.new ? h("span", {class: "badge pick"}, "今天新進") : null),
-      h("div", {class: "tag"}, "收 ", h("b", {}, String(r.close)))),
-    h("div", {class: "rbhow"}, r.how),
-    h("div", {class: "rbgrid"},
-      cell("參考進場", e.buyLow + "～" + e.buyHigh, e.buyWhy + same(e.buyAgree)),
-      cell("參考停損", String(e.stop), "進場區上緣算 " + e.loss + "%", "down"),
-      cell("不追價", e.chase + " 以上", "停損會太大或空間不夠"),
-      e.exits.map(function (z, i) { return cell("參考出場 " + (i + 1), String(z.px), "斐波 " + z.fib + same(z.agree) + "・" + sg(z.up), "up"); })),
-    h("div", {class: "tag"}, "從高點跌 " + Math.abs(r.drop) + "%，已從低點 " + r.low + " 漲 " + r.gain + "%（跌幅收復 " + r.back + "%）"),
-    h("div", {class: "tag"}, "營收年增 " + sg(r.yoy) + "・累計 " + sg(r.cyoy) + "・前三季 EPS " + r.eps9 + "・明年本益比約 " + r.fpe),
-    h("div", {class: "tag"}, "訂單（合約負債）" + (o ? " " + o.q + " " + o.v + " 億" + (o.yoy == null ? "，去年同期資料不足" : "，年增 " + sg(o.yoy)) : "：資料不足") +
-      "・法人 5 日 " + (r.inst5 == null ? "資料不足" : r.inst5 === 0 ? "持平" : (r.inst5 > 0 ? "買超" : "賣超") + "占量 " + Math.abs(r.inst5) + "%") + (r.mgWarn ? "・⚠️ 融資還在增加" : "")));
+  var x1 = e.exits[0];
+  return h("div", {class: "card vc", onclick: function () { openDetail(r.code); }},
+    h("div", {class: "vch"}, h("div", {}, h("span", {class: "nm"}, r.code + " " + r.name), " ", h("span", {class: "badge " + ST[0]}, ST[1]), r.new ? h("span", {class: "badge pick"}, "新") : null),
+      h("div", {class: "pr"}, h("b", {"data-lp": r.code, class: q ? cls(q.chg) : ""}, q ? +Number(q.p).toFixed(2) : r.close), h("div", {class: "small " + (q ? cls(q.chg) : "tag"), "data-lc": r.code}, q ? sgp(q.chg, 2) : "收盤"))),
+    priceScale({code: r.code, now: q ? +Number(q.p).toFixed(2) : r.close, nowLab: q ? "現價" : "收", stop: e.stop, lo: e.buyLow, hi: e.buyHigh, label: r.name,
+      marks: [r.state === "watch" ? {px: e.trigger, c: "ch", t: "轉強價"} : null].filter(Boolean).concat(e.exits.map(function (z, i) { return {px: z.px, c: "up", t: "出場 " + (i + 1)}; }))}),
+    pxCells([["🛑 停損", String(e.stop), sg(e.loss), "down"], ["🎯 進場", e.buyLow + "～" + e.buyHigh, e.chase + " 以上不追", "en"],
+      r.state === "watch" ? ["🔓 要先站上", String(e.trigger), "收盤價"] : null, x1 ? ["🏁 出場 1", String(x1.px), sg(x1.up), "up"] : null].filter(Boolean)),
+    h("div", {class: "vts"}, vtag("📉 高點 " + r.drop + "%", "down"), vtag("營收 " + sg(r.yoy), r.yoy > 0 ? "up" : "", "單月營收年增"), vtag("本益比 " + r.fpe, "", "用營收成長推估的明年本益比"),
+      o && o.yoy != null ? vtag("📦 訂單 " + sg(o.yoy), o.yoy > 0 ? "up" : o.yoy < 0 ? "down" : "", "用合約負債代替") : vtag("📦 訂單 資料不足", "nd"),
+      r.inst5 == null ? vtag("🏦 法人 資料不足", "nd") : vtag("🏦 法人 " + (r.inst5 > 0 ? "買 " : r.inst5 < 0 ? "賣 " : "持平 ") + Math.abs(r.inst5) + "%", cls(r.inst5), "近 5 日買賣超占成交量"),
+      r.mgWarn ? vtag("⚠️ 融資還在增", "warn") : null),
+    tip("細節", [h("p", {}, r.how), h("p", {}, "進場：" + e.buyWhy + same(e.buyAgree) + "。停損從進場區上緣算 " + e.loss + "%。超過 " + e.chase + " 停損會太大或空間不夠。"),
+      e.exits.map(function (z, i) { return h("p", {}, "出場 " + (i + 1) + "：" + z.px + "（" + sg(z.up) + "），斐波 " + z.fib + same(z.agree)); }),
+      h("p", {}, "從高點跌 " + Math.abs(r.drop) + "%，已從低點 " + r.low + " 漲 " + r.gain + "%（跌幅收復 " + r.back + "%）。"),
+      h("p", {}, "營收單月年增 " + sg(r.yoy) + "、累計 " + sg(r.cyoy) + "，前三季 EPS " + r.eps9 + "。"),
+      h("p", {}, "訂單（合約負債）" + (o ? o.q + " " + o.v + " 億" + (o.yoy == null ? "，去年同期資料不足" : "，年增 " + sg(o.yoy)) : "：資料不足") + "。")], "rb" + r.code));
 }
 function reboundBox() {
   var R = MARKET.rebound, box = h("div", {});
   if (!R) { box.appendChild(h("p", {class: "note"}, "跌深好股名單還沒產生（下一次盤後更新後出現）。")); return box; }
-  var by = function (s) { return R.rows.filter(function (r) { return r.stage === s; }); };
-  box.appendChild(h("p", {class: "note"}, "業績好、股價跌過頭的股票，買賣現股用（整張或零股）。" + R.date + " 收盤" + (R.provisional ? "暫定" : "") + "，價位每天重算。盤中到支撐、跌破停損、突破壓力會推到 📈反彈訊號，每檔每個價位一天一次。價位是照規則算的參考，不是買賣建議。"));
+  var by = function (s) { return R.rows.filter(function (r) { return r.stage === s; }); }, SS = ["turn", "confirm", "base"], IC = {turn: "🌱 ", confirm: "✅ ", base: "🛌 "};
   var INFO = {turn: "站上 5 日線、5 日線上彎、MACD 回升", confirm: "已站上月線又有量，位置比較高", base: "這幾天沒再破底，等轉強"}, CAP = 10;
-  ["turn", "confirm", "base"].forEach(function (s) {
-    var a = by(s);
-    box.appendChild(h("h3", {}, R.names[s] + " " + a.length + " 檔"));
-    box.appendChild(h("p", {class: "note"}, INFO[s]));
-    if (!a.length) box.appendChild(h("p", {class: "note"}, "今天沒有。"));
-    a.slice(0, CAP).forEach(function (r) { box.appendChild(reboundCard(r)); });
-    if (a.length > CAP) box.appendChild(foldBox("更多", R.names[s] + "其他 " + (a.length - CAP) + " 檔", "", false, h("div", {}, a.slice(CAP).map(reboundCard))));
-  });
-  var names = function (l) { return h("p", {class: "small"}, l.map(function (x) { return x.code + " " + x.name + (x.miss ? "（缺" + x.miss.join("、") + "）" : "（跌 " + Math.abs(x.drop) + "%）"); }).join("、")); };
+  if (R.provisional) box.appendChild(h("p", {class: "warn"}, "⏳ " + md(R.date) + " 暫定價"));
+  var cur = SS.indexOf(state.rbStage) >= 0 ? state.rbStage : SS.filter(function (s) { return by(s).length; })[0] || "turn";
+  box.appendChild(h("div", {class: "stgb"}, SS.map(function (s) {
+    return h("button", {class: s === cur ? "on" : "", "aria-pressed": s === cur ? "true" : "false", style: "flex:1 1 0", onclick: function () { state.rbStage = s; render(true); }}, h("b", {}, by(s).length), IC[s] + R.names[s]); })));
+  box.appendChild(h("p", {class: "note"}, INFO[cur] + "。價位照規則算，不是買賣建議。"));
+  box.appendChild(tip("圖怎麼看", h("div", {}, h("p", {}, "一條線是停損到出場：虛線塊＝停損、藍色＝進場區、紅線＝出場 1、2、3，黑色箭頭＝現在價。點線＝要先站上的價位。"),
+    h("p", {}, "買賣現股用（整張或零股）。" + R.date + " 收盤，價位每天重算。盤中到支撐、跌破停損、突破壓力會推到 📈反彈訊號，每檔每個價位一天一次。")), "rbhow"));
+  var a = by(cur);
+  if (!a.length) box.appendChild(h("p", {class: "nd0"}, "今天沒有"));
+  a.slice(0, CAP).forEach(function (r) { box.appendChild(reboundCard(r)); });
+  if (a.length > CAP) box.appendChild(foldBox("更多", R.names[cur] + "其他 " + (a.length - CAP) + " 檔", "", false, h("div", {}, a.slice(CAP).map(reboundCard))));
+  var names = function (l) { return h("div", {class: "vts"}, l.map(function (x) { return vtag(x.code + " " + x.name + (x.miss ? " 缺" + x.miss.join("、") : " " + x.drop + "%"), x.miss ? "nd" : "down"); })); };
   if (R.falling.length) box.appendChild(foldBox("先別碰", "還在探底 " + R.falling.length + " 檔", "近 2 天還在破底", false, names(R.falling)));
   if (R.gone.length) box.appendChild(foldBox("不追", "已漲過一半 " + R.gone.length + " 檔", "跌幅已收復 50% 以上", false, names(R.gone)));
   if (R.nodata.length) box.appendChild(foldBox("資料不足", "業績查不到 " + R.nodata.length + " 檔", "沒有放進名單", false, names(R.nodata)));
   var T = R.track || {}, li = function (x) { return h("li", {}, x); };
   box.appendChild(foldBox("紀錄", "上線後實際結果", T.n ? T.n + " 筆・勝率 " + T.win + "%・平均 " + fp(T.avg) : "累積中", false,
-    h("p", {class: "small"}, "每檔第一次轉強而且沒超過不追價後，隔天在不追價以下進場，碰到參考停損或出場 1 就出場，最多抱 20 個交易日，已扣成本。記錄 " + (T.days || 0) + " 天，結束 " + (T.n || 0) + " 筆、進行中 " + (T.open || 0) + " 筆、沒買到 " + (T.miss || 0) + " 筆。")));
+    h("div", {}, winHead(), winRow("已結束", {n: T.n, win: T.win, avg: T.avg}, 20), h("div", {class: "vts"}, vtag("記錄 " + (T.days || 0) + " 天"), vtag("進行中 " + (T.open || 0) + " 筆"), vtag("沒買到 " + (T.miss || 0) + " 筆")),
+      tip("怎麼算", "每檔第一次轉強而且沒超過不追價後，隔天在不追價以下進場，碰到參考停損或出場 1 就出場，最多抱 20 個交易日，已扣成本。", "rbtrack"))));
   box.appendChild(foldBox("說明", "怎麼選、怎麼算", "", false, h("ul", {class: "small"}, [
     li("好股：前三季賺錢、單月營收年增不是負的、營收成長 5% 以上、EPS 沒有退步、明年本益比約 5～20 倍，跟波段推薦同一套；處置、注意、全額交割不列。"),
     li("跌過頭：近 20 日低點比之前 60 日高點低 20% 以上，而且近 15 日 RSI 曾到 35 以下。"),
@@ -2704,9 +2793,10 @@ function reboundBox() {
 function renderPicks() {
   var box = h("section", {});
   box.appendChild(h("h2", {class: "ptitle"}, "今日候選"));
-  box.appendChild(h("p", {class: "note"}, "資料日 " + (MARKET.dataDate || "—") + "・更新 " + (MARKET.updated || "—") +
-    (PICKS && PICKS.tradeDate ? "・候選日 " + PICKS.tradeDate : "") + (LIVE && LIVE.date ? "・即時 " + LIVE.date + " " + (LIVE.ts || "") : "")));
-  box.appendChild(h("p", {class: "note", id: "live-breadth"}, ""));
+  box.appendChild(h("div", {class: "vts"}, PICKS && PICKS.tradeDate ? vtag("📅 " + md(PICKS.tradeDate) + " 用", "", "候選日 " + PICKS.tradeDate) : null,
+    vtag("資料 " + md(MARKET.dataDate), "", "資料日 " + (MARKET.dataDate || "—")), vtag("更新 " + (MARKET.updated ? MARKET.updated.slice(5).replace("-", "/") : "—"), "", "更新 " + (MARKET.updated || "—")),
+    LIVE && LIVE.date && !liveFresh() ? vtag("即時停在 " + md(LIVE.date), "warn") : null));
+  box.appendChild(h("div", {id: "live-breadth"}));
   var on = subNav("picks", box, [["c", "當沖"], ["rb", "📉 跌深好股"], ["intra", "⚡ 盤中篩選"], ["on", "🌙 隔日沖"], ["rv", "📊 績效・檢討"], ["sh", "👻 影子計劃"]]);
   if (on("rb")) { box.querySelector(".ptitle").textContent = "跌深好股"; box.appendChild(reboundBox()); return box; }
   if (on("intra")) { box.appendChild(intraBox()); return box; }
@@ -2747,47 +2837,40 @@ function renderPicks() {
       return h("div", {class: "balside " + cls2},
         h("div", {class: "ballab"}, lab),
         h("div", {class: "balnum"}, list.length + " 檔"),
-        h("div", {class: "balmeta"}, "最高優先 " + (ts == null ? "—" : ts) +
-          "・接近進場 " + (nc == null ? "—（非盤中）" : nc + " 檔")));
+        h("div", {class: "balmeta"}, "最高 " + (ts == null ? "—" : ts + " 分")),
+        nc == null ? null : h("div", {class: "balmeta"}, "🎯 接近 " + nc + " 檔"));
     };
     box.appendChild(h("div", {class: "balmeter"},
       sideBox("long", "🔴 做多", lp, "long"),
       h("div", {class: "balmid"},
         h("div", {class: "balmeta"}, "大盤偏向"),
         h("div", {class: "balbias " + (b0.score > 0 ? "up" : b0.score < 0 ? "down" : "")},
-          (b0.label || "—") + " " + (b0.score == null ? "" : (b0.score > 0 ? "+" : "") + b0.score)),
-        h("div", {class: "balmeta"}, "左多・右空")),
+          b0.score == null ? "—" : (b0.score > 0 ? "▲ " : b0.score < 0 ? "▼ " : "") + b0.label)),
       sideBox("short", "做空 🟢", sp, "short")));
   })();
   var OL = MARKET.outlook;
   if (OL && OL.bias) {
     var sc = OL.bias.score, of = PICKS && PICKS.outlookFilter;
-    box.appendChild(h("p", {class: sc <= -30 ? "warn" : "note", onclick: function () { goTab("outlook"); }},
-      (sc <= -30 ? "🔴" : sc >= 30 ? "🟢" : "🟡") + " 大盤預估：" + OL.bias.label + "（" + (sc > 0 ? "+" : "") + sc + "）" +
-      (of && of.before > of.after ? (of.after ? "——做多候選已由 " + of.before + " 檔減為 " + of.after + " 檔" : "——偏空，今天不做多（取消 " + of.before + " 檔）") :
-       sc <= -30 ? "——偏空：早上 06:05 正式選股若仍偏空，做多候選會取消" : "") + "（點此看大盤預估）"));
+    var cutMsg = of && of.before > of.after ? (of.after ? "🔴 大盤偏空：做多候選 " + of.before + " → " + of.after + " 檔" : "🔴 大盤偏空，今天不做多（取消 " + of.before + " 檔）") :
+      sc <= -30 ? "⚠️ 大盤偏空：06:05 正式選股若仍偏空，做多候選會取消" : "";
+    if (cutMsg) box.appendChild(h("p", {class: "warn"}, cutMsg));
   }
-  // B 核心模式首頁摘要（2026-12-24）：紙上權益一行＋隔日沖正式名單計數，觀察訊號不佔首頁
-  var PP = MARKET.paper;
-  if (PP) box.appendChild(h("p", {class: "note"}, "🧪 紙上（共用帳戶）NT$" + PP.equity.toLocaleString() + "（" + fp(PP.retPct) + "・" + PP.trades +
-    " 筆・maxDD逐筆 " + PP.maxDD + "%" + (PP.oldRetPct != null ? "・舊口徑 " + fp(PP.oldRetPct) : "") + "）"));
-  var ON = MARKET.ov && MARKET.ov.overnight && MARKET.ov.overnight.today;
-  if (ON && ON.rows && ON.rows.length) {
-    var cnt = {};
-    ON.rows.forEach(function (r) { cnt[r.k] = (cnt[r.k] || 0) + 1; });
-    var NM2 = (MARKET.ov.overnight.names || {});
-    box.appendChild(h("p", {class: "note", onclick: function () {
-      state.sub = state.sub || {}; state.sub.picks = "on";
-      try { localStorage.setItem("dt_sub_picks", "on"); } catch (e) {} render(); window.scrollTo(0, 0);
-    }}, "🌙 隔日沖正式名單：" + Object.keys(cnt).map(function (k) { return (NM2[k] || k) + " " + cnt[k] + " 檔"; }).join("・") + "（點此看）"));
-  }
+  // 狀態格：一格一件事，點了到那一頁（2026-12-31 取代整排文字）
+  var PP = MARKET.paper, ON = MARKET.ov && MARKET.ov.overnight && MARKET.ov.overnight.today, qt = h("div", {class: "qt"});
+  var toSub = function (k) { return function () { state.sub = state.sub || {}; state.sub.picks = k; try { localStorage.setItem("dt_sub_picks", k); } catch (e) {} render(); window.scrollTo(0, 0); }; };
+  if (OL && OL.bias) qt.appendChild(h("button", {onclick: function () { goTab("outlook"); }}, h("span", {class: "tag"}, "📊 大盤預估 ›"),
+    h("b", {class: cls(OL.bias.score)}, OL.bias.label + " " + (OL.bias.score > 0 ? "+" : "") + OL.bias.score),
+    h("div", {class: "biasbar"}, h("i", {style: "left:" + pc1((OL.bias.score + 100) / 2)})), h("div", {class: "biaslab"}, h("span", {}, "空"), h("span", {}, "多"))));
+  if (PICKS && PICKS.light) qt.appendChild(lightBox(PICKS.light));
+  if (PP) qt.appendChild(h("button", {onclick: toSub("rv")}, h("span", {class: "tag"}, "🧪 紙上模擬 ›"), h("b", {class: cls(PP.retPct)}, fp(PP.retPct)),
+    h("span", {class: "tag"}, PP.trades + " 筆・最大回落 " + PP.maxDD + "%")));
+  if (ON && ON.rows && ON.rows.length) qt.appendChild(h("button", {onclick: toSub("on")}, h("span", {class: "tag"}, "🌙 隔日沖名單 ›"), h("b", {}, ON.rows.length + " 檔"),
+    h("span", {class: "tag"}, Object.keys(MARKET.ov.overnight.names || {}).map(function (k) { var n = ON.rows.filter(function (r) { return r.k === k; }).length; return n ? MARKET.ov.overnight.names[k] + " " + n : ""; }).filter(Boolean).join("・"))));
+  box.appendChild(qt);
   if (!PICKS) { box.appendChild(h("p", {class: "note"}, "還沒有 picks.json（等第一次 screen 執行後產生）。")); return box; }
   if (PICKS.reason) box.appendChild(h("p", {class: "note"}, PICKS.reason));
   (PICKS.warnings || []).forEach(function (w) {  // 大盤偏空那句上面已經講了，不重複
     if (!(OL && OL.bias && w.indexOf("大盤預估") === 0)) box.appendChild(h("p", {class: "warn"}, "⚠️ " + w)); });
-  var LB = lightBox(PICKS.light); if (LB) box.appendChild(LB);
-  if (PICKS.longObserve && PICKS.picks.length) box.appendChild(h("p", {class: "note"}, "👁️ 做多候選先只觀察：回測還看不出優勢，盤中不發進場提醒，績效照常記錄。"));
-  if (PICKS.shortObserve && PICKS.shorts.length) box.appendChild(h("p", {class: "note"}, "👁️ 做空候選也先只觀察：盤中不發進出場提醒，績效照常記錄。竭盡缺口做空不受影響。"));
   if (!PICKS.picks.length && !PICKS.shorts.length) box.appendChild(h("p", {class: "note"}, PICKS.reason ? "今天資料不足、暫不出候選。" : "今天沒有任何一檔通過全部條件。"));
 
 // 優先分數＋通過項數（2026-12-24 顯示排序，不改選股）：既有欄位透明計分
@@ -2807,7 +2890,7 @@ function candScore(x, side) {
   var pass = checks.filter(function (c) { return c[1]; }).length;
   var score = Math.round(Math.min(x.riskReward || 0, 2.5) / 2.5 * 30 + Math.min(x.volumeRatio || 0, 3) / 3 * 20 +
     Math.min(x.turnoverYi || 0, 10) / 10 * 15 + Math.max(0, 3.5 - stopPct) / 3.5 * 15 + pass / checks.length * 20);
-  return {score: score, pass: pass, total: checks.length, stopPct: stopPct,
+  return {checks: checks, score: score, pass: pass, total: checks.length, stopPct: stopPct,
           fail: checks.filter(function (c) { return !c[1]; }).map(function (c) { return c[0]; })};
 }
 function entryChecklist(x) {
@@ -2831,63 +2914,53 @@ function entryChecklist(x) {
   });
   return box;
 }
+// 候選卡（2026-12-31）：價位尺＋四格數字＋通過項數圓點；「詳細」只是把「更多」先打開
+function candCard(x, side, full) {
+  var s = BY_CODE[x.symbol], m = s && s.m, cs = candScore(x, side), sh = side === "short", low = x.riskReward != null && x.riskReward < 1.2, q = quoteOf(x.symbol);
+  var ref = x.prevClose != null ? x.prevClose : m && m.close != null ? m.close : null, far = function (v) { return x.entryPrice && v != null ? sgp((v / x.entryPrice - 1) * 100) : null; };
+  var opn = x.openMin != null ? (x.openHi != null ? x.openHi : x.openMax) : null, tm = MARKET.picksTm && MARKET.picksTm[x.symbol];
+  var more = tip("更多", [
+    h("p", {}, x.reason),
+    (x.tags || []).length ? h("div", {class: "vts"}, x.tags.map(function (t) { return vtag(t); })) : null,
+    cs.fail.length ? h("p", {}, "未過：" + cs.fail.join("、")) : null,
+    x.gradeWhy && x.gradeWhy.length ? h("p", {}, "分級依據：" + x.gradeWhy.join("、") + "。只記錄，不影響入選。") : null,
+    opn != null ? h("p", {}, "開盤要在 " + f2(x.openMin) + "～" + f2(opn) + " 才做（昨收 " + f2(x.prevClose) + "）；開低不做，開到 " + f2(x.entryPrice) + " 以上算跳空不追。" + (opn <= x.openMin ? "昨天收最高，等於只剩平盤開出才做。" : "")) : null,
+    x.posMax ? h("p", {}, "單筆上限約 " + fi(x.posMax[0]) + "～" + fi(x.posMax[1]) + " 萬（近 5 日均成交值的 1%～2%）") : null,
+    x.atr14 ? h("p", {}, "ATR14 " + f2(x.atr14) + "，ATR 停損 " + f2(x.atrStop) + "，1% 風險約 " + fi(x.atrShares) + " 股（約 " + x.atrNotionalWan + " 萬）") : null,
+    x.fibZone ? h("p", {}, "斐波" + x.fibZone + " " + f2(x.fibPos) + "・離月線 " + fp(x.ma20Dev) + (x.tgtHiPct != null ? "・目標距 60 日高 " + fp(x.tgtHiPct) : "") + "・量比 " + f2(x.volumeRatio) + (x.turnoverRate != null ? "・周轉 " + f2(x.turnoverRate) + "%" : "") +
+      (x.qualityTier ? "・品質" + x.qualityTier : "") + (x.candleQ != null ? "・K 棒品質 " + x.candleQ : "") + (x.rotBonus ? "・輪替 +" + f2(x.rotBonus) : "") + "（只標記，不計分）") : null,
+    tm ? h("div", {}, h("p", {}, "模擬一萬次，先碰到哪個價位："), outcomeBar(tm.target, tm.stop, tm.neither)) : null,
+    entryChecklist(x)], "cd" + side + x.symbol);
+  if (full) more.open = true;
+  return h("div", {class: "card vc" + (low ? " dim" : ""), onclick: function () { openDetail(x.symbol, side); }},
+    h("div", {class: "vch"}, h("div", {}, h("span", {class: "nm"}, x.symbol + " " + x.name), " ", dispBadge(m), (x.tags || []).indexOf("可能進處置") >= 0 && !(m && m.disp && m.disp.st) ? h("span", {class: "badge"}, "可能進處置") : null),
+      h("div", {class: "pr"}, h("b", {"data-lp": x.symbol, class: q ? cls(q.chg) : ""}, q ? f2(q.p) : f2(ref)), h("div", {class: "small " + (q ? cls(q.chg) : "tag"), "data-lc": x.symbol}, q ? sgp(q.chg, 2) : "昨收"))),
+    priceScale({code: x.symbol, now: q ? +Number(q.p).toFixed(2) : ref, nowLab: q ? "現價" : "昨收", stop: x.stopPrice, lo: x.entryPrice, hi: x.entryPrice, label: x.name, marks: [{px: x.targetPrice, c: sh ? "down" : "up", t: "目標"}]}),
+    pxCells([["🛑 停損", f2(x.stopPrice), far(x.stopPrice), sh ? "up" : "down"], [sh ? "🎯 空進" : "🎯 進場", f2(x.entryPrice), null, "en"], ["🏁 目標", f2(x.targetPrice), far(x.targetPrice), sh ? "down" : "up"],
+      ["⚖️ 風報", f2(x.riskReward), low ? "⚠️ 不進" : x.riskReward == null ? null : "✅ 達 1.2"]]),
+    h("div", {class: "vts"}, x.grade ? vtag(x.grade + " 級", "key", "只記錄，不影響入選") : null, x.stage ? vtag(x.stage) : null, x.instType && x.instType !== "不明顯" ? vtag(x.instType + (x.instType === "疑似被動大單" ? "（推估）" : "")) : null, x.sector ? vtag(x.sector) : null,
+      opn != null ? vtag("🔔 開盤 " + f2(x.openMin) + (opn > x.openMin ? "～" + f2(opn) : "") + " 才做") : null, h("span", {"data-lv": x.symbol, class: "vt", style: "display:none"}),
+      cs.stopPct > 3.5 ? vtag("🛑 停損太遠 " + cs.stopPct.toFixed(1) + "%", "warn") : null, x.fibZone === "高檔" || (x.ma20Dev != null && x.ma20Dev > 15) ? vtag("⚠️ 位置偏高，減半倉", "warn") : null),
+    h("div", {class: "small"}, h("b", {}, "優先 " + cs.score), "　", checkDots(cs.checks), " " + cs.pass + "/" + cs.total), more);
+}
   var view = "compact";
   try { view = localStorage.getItem("dt_picks_view") || "compact"; } catch (e) {}
+  var full = view === "card", srt = function (list, side) { return list.slice().sort(function (a, b) { return candScore(b, side).score - candScore(a, side).score; }); };
   box.appendChild(h("div", {class: "chips"}, [["compact", "精簡"], ["card", "詳細"]].map(function (v) {
-    return h("button", {class: "chip btn" + (view === v[0] ? " on" : ""), onclick: function () {
+    return h("button", {class: "chip btn" + ((v[0] === "card") === full ? " on" : ""), onclick: function () {
       try { localStorage.setItem("dt_picks_view", v[0]); } catch (e) {} render(); }}, v[1]); })));
-  if (view === "compact") {
-    var table = function (list, side) {
-      var t = h("table", {class: "tbl picks"}, h("tr", {}, h("th", {}, "#"), h("th", {}, "股票"), h("th", {}, side === "short" ? "空進" : "進場"),
-        h("th", {}, "停損"), h("th", {}, "目標"), h("th", {}, "風報")));
-      list.slice().sort(function (a, b) { return candScore(b, side).score - candScore(a, side).score; }).forEach(function (x) {
-        var s = BY_CODE[x.symbol], cs = candScore(x, side);
-        var lowRr = x.riskReward != null && x.riskReward < 1.2;
-        t.appendChild(h("tr", {style: lowRr ? "opacity:.55" : "", onclick: function () { openDetail(x.symbol, side); }},
-          h("td", {}, x.rank), h("td", {class: "stk"}, h("b", {}, x.symbol), " " + x.name, dispBadge(s && s.m),
-            (x.tags || []).indexOf("可能進處置") >= 0 && !(s && s.m && s.m.disp && s.m.disp.st) ? h("span", {class: "badge"}, "可能進處置") : null,
-            h("div", {class: "tag"}, x.sector || ""), gradeTag(x), h("div", {class: "tag"}, "優先 " + cs.score + "・" + cs.pass + "/" + cs.total + " 項" + (cs.pass < cs.total ? "（差 " + (cs.total - cs.pass) + " 項）" : " ✅全過") + (cs.stopPct > 3.5 ? " 🛑停損太遠 " + cs.stopPct.toFixed(1) + "%" : "")), lqSpan(x.symbol),
-            h("details", {class: "more", onclick: function (ev) { ev.stopPropagation(); }}, h("summary", {}, "更多"),
-              x.posMax ? h("div", {class: "tag"}, "單筆≤" + fi(x.posMax[1]) + "萬") : null,
-              x.atr14 ? h("div", {class: "tag"}, "📏 ATR停損 " + f2(x.atrStop) + "・1%風險 " + fi(x.atrShares) + "股") : null,
-              (MARKET.picksTm && MARKET.picksTm[x.symbol]) ? h("div", {class: "tag", style: "white-space:normal", title: "時光機模擬一萬次"}, "⌛ 模擬：先到目標 " + MARKET.picksTm[x.symbol].target + "%・先停損 " + MARKET.picksTm[x.symbol].stop + "%・都沒到 " + MARKET.picksTm[x.symbol].neither + "%") : null,
-              x.openMin != null ? h("div", {class: "tag"}, "開盤 " + f2(x.openMin) + "～" + f2(x.openHi != null ? x.openHi : x.openMax) + " 才做") : null,
-              x.fibZone ? h("div", {class: "tag keytag", style: "white-space:normal"}, "🧭 斐波" + x.fibZone + " " + f2(x.fibPos) + "・MA20乖離 " + fp(x.ma20Dev) + (x.tgtHiPct != null ? "・目標距前高 " + fp(x.tgtHiPct) : "") + (x.qualityTier ? "・品質" + x.qualityTier + "（影子）" : "") + (x.turnoverRate != null ? "・周轉 " + f2(x.turnoverRate) + "%" : "") + (x.candleQ != null ? "・K棒品質 " + x.candleQ : "") + (x.rotBonus ? "・輪替加分影子 +" + f2(x.rotBonus) : "") + ((x.fibZone === "高檔" || (x.ma20Dev != null && x.ma20Dev > 15)) ? "・⚠️ 尾巴減半倉" : "")) : null,
-              cs.fail.length ? h("div", {class: "tag warn", style: "white-space:normal"}, "未過：" + cs.fail.join("、")) : null, entryChecklist(x))),
-          h("td", {class: "en"}, f2(x.entryPrice)), h("td", {class: side === "short" ? "up" : "down"}, f2(x.stopPrice)),
-          h("td", {class: side === "short" ? "down" : "up"}, f2(x.targetPrice)), h("td", {class: lowRr ? "warn" : ""}, f2(x.riskReward) + (lowRr ? "⚠️不進" : "")), ));
-      });
-      return h("div", {class: "wrap"}, t);
-    };
-    if (PICKS.picks.length) box.appendChild(h("p", {class: "note warn"}, "⚖️ 紀律下單：指標與量價確認才進場，停損照計畫、不情緒追價。"));
-    box.appendChild(PICKS.picks.length ? table(PICKS.picks, "long") : h("p", {class: "note"}, "今天沒有做多候選。"));
-    if (PICKS.shorts.length) {
-      box.appendChild(h("p", {class: "note"}, "🟩 做空候選 " + PICKS.shorts.length + " 檔"));
-      box.appendChild(table(PICKS.shorts, "short"));
-    }
-    box.appendChild(gapBox());
-    box.appendChild(h("p", {class: "note"}, "點一檔看 K 線與進場條件；切到「詳細」看入選理由。"));
-    return box;
-  }
-  var pickCard = function (x, side) {
-    return h("div", {class: "card", style: x.riskReward != null && x.riskReward < 1.2 ? "opacity:.55" : "", onclick: function () { openDetail(x.symbol, side); }},
-      h("div", {class: "row1"}, h("b", {}, x.rank + ". " + x.symbol + " " + x.name, dispBadge(BY_CODE[x.symbol] && BY_CODE[x.symbol].m)), h("span", {class: "tag"}, (x.sector || "") + " " + mktName(x.market)), lqSpan(x.symbol)),
-      h("div", {class: "nums"},
-        h("span", {}, (side === "short" ? "空進 " : "進場 "), h("b", {class: "en"}, f2(x.entryPrice))), h("span", {}, "停損 ", h("b", {class: side === "short" ? "up" : "down"}, f2(x.stopPrice))),
-        h("span", {}, "目標 ", h("b", {class: side === "short" ? "down" : "up"}, f2(x.targetPrice))), h("span", {}, "風報比 ", h("b", {class: x.riskReward != null && x.riskReward < 1.2 ? "warn" : ""}, f2(x.riskReward) + (x.riskReward != null && x.riskReward < 1.2 ? " ⚠️<1.2 不對不進" : "")))),
-      x.fibZone ? h("div", {class: "sub"}, "🧭 斐波" + x.fibZone + "（位置 " + f2(x.fibPos) + "）・MA20乖離 " + fp(x.ma20Dev) + (x.tgtHiPct != null ? "・目標距60日高 " + fp(x.tgtHiPct) : "") + "・量比 " + f2(x.volumeRatio) + "（標記觀察，不計分）") : null,
-      x.grade ? h("div", {class: "sub"}, gradeText(x) + (x.gradeWhy && x.gradeWhy.length ? "（" + x.gradeWhy.join("、") + "）" : "") + "・只記錄，不影響入選") : null,
-      h("div", {class: "sub"}, x.reason),
-      x.openMin != null ? h("div", {class: "sub"}, "開盤需在 " + f2(x.openMin) + "～" + f2(x.openHi != null ? x.openHi : x.openMax) + " 才做（昨收 " + f2(x.prevClose) + "；開低不做，開到進場價 " + f2(x.entryPrice) + " 以上算跳空不追）" + (x.openHi != null && x.openHi <= x.openMin ? "。昨天收最高，等於只剩平盤開出才做" : "")) : null,
-      x.posMax ? h("div", {class: "sub"}, "單筆上限約 " + fi(x.posMax[0]) + "～" + fi(x.posMax[1]) + " 萬（近5日均成交值的 1%～2%）") : null,
-      x.atr14 ? h("div", {class: "sub"}, "📏 ATR14 " + f2(x.atr14) + "｜ATR建議停損 " + f2(x.atrStop) + "（現行停損 " + f2(x.stopPrice) + " 並列觀察）｜1%風險約 " + fi(x.atrShares) + " 股（約 " + x.atrNotionalWan + " 萬）") : null,
-      h("div", {class: "sub"}, (function () { var cs = candScore(x, side); return "優先 " + cs.score + "・通過 " + cs.pass + "/" + cs.total + " 項" + (cs.fail.length ? "（差 " + cs.fail.length + " 項：" + cs.fail.join("、") + "）" : " ✅全過・可進場確認") + (cs.stopPct > 3.5 ? " 🛑停損太遠 " + cs.stopPct.toFixed(1) + "%" : ""); })()),
-      h("div", {class: "chips"}, (x.tags || []).map(function (t) { return h("span", {class: "chip"}, t); })), entryChecklist(x));
-  };
-  if (PICKS.picks.length) box.appendChild(h("p", {class: "note warn"}, "⚖️ 紀律下單：指標與量價確認才進場，停損照計畫、不情緒追價。"));
-  PICKS.picks.slice().sort(function (a, b) { return candScore(b, "long").score - candScore(a, "long").score; }).forEach(function (x) { box.appendChild(pickCard(x, "long")); });
-  PICKS.shorts.slice().sort(function (a, b) { return candScore(b, "short").score - candScore(a, "short").score; }).forEach(function (x) { box.appendChild(pickCard(x, "short")); });
+  [["long", "🔴 做多候選", PICKS.picks, PICKS.longObserve, "回測還看不出優勢，所以盤中不發進場提醒，績效照常記錄。"],
+   ["short", "🟢 做空候選", PICKS.shorts, PICKS.shortObserve, "盤中不發進出場提醒，績效照常記錄。竭盡缺口做空不受影響。"]].forEach(function (g) {
+    if (!g[2].length && g[0] === "short") return;
+    box.appendChild(h("div", {class: "vts", style: "align-items:center;margin-top:12px"}, h("b", {style: "font-size:17px;margin-right:4px"}, g[1] + " " + g[2].length + " 檔"),
+      g[3] && g[2].length ? vtag("👁️ 只觀察・不推播", "warn") : null, g[3] && g[2].length && g[0] === "long" ? vtag("還沒證明有優勢", "warn") : null));
+    if (g[3] && g[2].length) box.appendChild(tip("為什麼只觀察", g[4], "obs" + g[0]));
+    if (!g[2].length) box.appendChild(h("p", {class: "nd0"}, "今天沒有"));
+    srt(g[2], g[0]).forEach(function (x) { box.appendChild(candCard(x, g[0], full)); });
+  });
   box.appendChild(gapBox());
+  if (PICKS.picks.length || PICKS.shorts.length) box.appendChild(tip("圖怎麼看", h("div", {}, h("p", {}, "虛線塊＝停損、藍線＝進場、紅或綠線＝目標，黑色箭頭＝現在價。做空的停損在右邊、目標在左邊。"),
+    h("p", {}, "圓點是 10 項檢查，實心＝通過。⚖️ 指標與量價確認才進場，停損照計畫、不追價。點卡片看 K 線。")), "cdhow"));
   return box;
 }
 
@@ -3306,47 +3379,19 @@ function corePerfTable() {
   });
   // 多空證據並列（2026-12-24 平衡調整4）：做多 rr 警示 vs 做空逆風影子，不只報喜
   var sh = P.shadow || {};
+  var evc = function (title, warn, groups, body) {
+    return h("div", {class: "evcard " + (warn ? "warnside" : "shadowside")}, h("b", {}, title), winHead(), groups.map(function (g) { return winRow(g[0], g[1], 20); }), tip("說明", body, "ev" + title)); };
+  var RS = sh.research;
   var evGrid = sh.longLowRr ? h("div", {class: "evgrid"},
-    h("div", {class: "evcard warnside"}, h("b", {}, "⚠️ 做多 rr<1.2 警示"),
-      h("div", {class: "evmeta"}, "rr<1.2：" + sh.longLowRr.n + " 筆・平均 " + fp(sh.longLowRr.avgPct) +
-        "・勝率 " + sh.longLowRr.winRate + "%" + (sh.longLowRr.n < 20 ? "・證據不足" : "") +
-        "；rr≥1.2：" + sh.longHighRr.n + " 筆・平均 " + fp(sh.longHighRr.avgPct) +
-        "。風報不夠不對不進，警示不擋單、累積 20 筆再議。")),
-    h("div", {class: "evcard shadowside"}, h("b", {}, "👻 做空逆風影子"),
-      h("div", {class: "evmeta"}, "指數 ≥+1% 逆風：" + sh.shortHeadwind.n + " 筆" +
-        (sh.shortHeadwind.n ? "・平均 " + fp(sh.shortHeadwind.avgPct) + "・勝率 " + sh.shortHeadwind.winRate + "%" : "（尚無樣本）") +
-        (sh.shortHeadwind.n < 20 ? "・證據不足" : "") +
-        "；一般：" + sh.shortNormal.n + " 筆・平均 " + fp(sh.shortNormal.avgPct) +
-        "。逆風只影子記錄不進場，累積 20 筆再議。")),
-    sh.qualityHigh ? h("div", {class: "evcard shadowside"}, h("b", {}, "👻 做多品質分層影子"),
-      h("div", {class: "evmeta"}, "高：" + sh.qualityHigh.n + " 筆・平均 " + fp(sh.qualityHigh.avgPct) +
-        "；中：" + sh.qualityMid.n + " 筆・平均 " + fp(sh.qualityMid.avgPct) +
-        "；低：" + sh.qualityLow.n + " 筆" + (sh.qualityLow.n ? "・平均 " + fp(sh.qualityLow.avgPct) : "") +
-        "。量比/斐波/乖離合成，只標記對照不改選股，累積 20 筆再議。")) : null,
-    sh.trustBuy ? h("div", {class: "evcard shadowside"}, h("b", {}, "👻 投信加權影子"),
-      h("div", {class: "evmeta"}, "投信買超：" + sh.trustBuy.n + " 筆・平均 " + fp(sh.trustBuy.avgPct) +
-        "；無：" + sh.trustNone.n + " 筆・平均 " + fp(sh.trustNone.avgPct) +
-        "；昨日漲停：" + sh.prevLu.n + " 筆・平均 " + fp(sh.prevLu.avgPct) +
-        "。影子排序投信 +1.5、昨日漲停 -1.0，不寫死，累積 20 筆再議。" +
-        (sh.lateFlow ? " 盤中訊號 11:00 後時段閘門擋下 " + sh.lateFlow.n + " 筆・平均 " + fp(sh.lateFlow.avgPct) + "（只記錄不佔曝險）。" : ""))) : null,
-    sh.onLocked ? h("div", {class: "evcard warnside"}, h("b", {}, "⚠️ 隔日沖買不到的（不計入績效）"),
-      h("div", {class: "evmeta"}, "收漲停或跌停、盤中 12:00 後沒有買得到的紀錄：" + sh.onLocked.n + " 筆" + (sh.onLocked.n ? "・平均 " + fp(sh.onLocked.avgPct) : "") +
-        "；紀錄不足無法確認：" + sh.onUnknown.n + " 筆" + (sh.onUnknown.n ? "・平均 " + fp(sh.onUnknown.avgPct) : "") +
-        "。這些實際上可能根本沒成交，算進績效會高估。")) : null,
-    sh.sealHigh ? h("div", {class: "evcard shadowside"}, h("b", {}, "👻 封板品質影子（隔日沖）"),
-      h("div", {class: "evmeta"}, "高：" + sh.sealHigh.n + " 筆" + (sh.sealHigh.n ? "・平均 " + fp(sh.sealHigh.avgPct) : "") +
-        "；中：" + sh.sealMid.n + " 筆" + (sh.sealMid.n ? "・平均 " + fp(sh.sealMid.avgPct) : "") +
-        "；低：" + sh.sealLow.n + " 筆" + (sh.sealLow.n ? "・平均 " + fp(sh.sealLow.avgPct) : "") +
-        "；每日品質分前5：" + sh.sealTop5.n + " 筆" + (sh.sealTop5.n ? "・平均 " + fp(sh.sealTop5.avgPct) : "") +
-        " vs 成交值前5：" + sh.valTop5.n + " 筆・平均 " + fp(sh.valTop5.avgPct) +
-        "。封板時間/開板/量比/實體/周轉/族群合成，只排序對照不擋單，累積 20 日再議。")) : null,
-    sh.research ? h("div", {class: "evcard shadowside"}, h("b", {}, "👻 影子研究（Day-type/ORB/VWAP回踩/斐波回踩/盤中RS）"),
-      h("div", {class: "evmeta"}, "近 " + sh.research.days + " 日全市場無濾網取樣近似：ORB突破 " + sh.research.orb.n + " 筆・平均 " + fp(sh.research.orb.avgPct) +
-        "；VWAP回踩 " + sh.research.vwapPullback.n + " 筆・平均 " + fp(sh.research.vwapPullback.avgPct) +
-        "；斐波回踩 " + ((sh.research.fibPullback || {}).n || 0) + " 筆・平均 " + fp((sh.research.fibPullback || {}).avgPct) +
-        "；11:00 RS強(≥+2)後段 " + sh.research.rsStrong.n + " 筆・平均 " + fp(sh.research.rsStrong.avgPct) +
-        "；RS弱(≤-2) " + sh.research.rsWeak.n + " 筆・平均 " + fp(sh.research.rsWeak.avgPct) +
-        "。只統計不改選股推播，累積 20 日再議。")) : null) : null;
+    evc("⚠️ 做多風報", true, [["風報 ≥1.2", sh.longHighRr], ["風報 <1.2", sh.longLowRr]], "風報不夠不進。警示不擋單，累積 20 筆再議。"),
+    evc("👻 做空逆風", false, [["指數漲 ≥1%", sh.shortHeadwind], ["一般", sh.shortNormal]], "逆風只記錄、不進場，累積 20 筆再議。"),
+    sh.qualityHigh ? evc("👻 做多品質", false, [["高", sh.qualityHigh], ["中", sh.qualityMid], ["低", sh.qualityLow]], "量比、斐波、乖離合成，只標記對照不改選股，累積 20 筆再議。") : null,
+    sh.trustBuy ? evc("👻 投信加權", false, [["投信買超", sh.trustBuy], ["沒買", sh.trustNone], ["昨天漲停", sh.prevLu]].concat(sh.lateFlow ? [["11 點後訊號", sh.lateFlow]] : []),
+      "排序只做對照：投信 +1.5、昨日漲停 -1.0，累積 20 筆再議。盤中訊號 11:00 後被時段閘門擋下的，只記錄不佔曝險。") : null,
+    sh.onLocked ? evc("⚠️ 隔日沖買不到的", true, [["買不到", sh.onLocked], ["無法確認", sh.onUnknown]], "收漲停或跌停、盤中 12:00 後沒有買得到的紀錄，或紀錄不足無法確認。這些實際上可能根本沒成交，算進績效會高估，所以不計入。") : null,
+    sh.sealHigh ? evc("👻 封板品質（隔日沖）", false, [["高", sh.sealHigh], ["中", sh.sealMid], ["低", sh.sealLow], ["品質前 5", sh.sealTop5], ["成交前 5", sh.valTop5]], "封板時間、開板、量比、實體、周轉、族群合成，只排序對照不擋單，累積 20 日再議。") : null,
+    RS ? evc("👻 研究（近 " + RS.days + " 日）", false, [["ORB 突破", RS.orb], ["VWAP 回踩", RS.vwapPullback], ["斐波回踩", RS.fibPullback], ["比大盤強", RS.rsStrong], ["比大盤弱", RS.rsWeak]],
+      "全市場沒有過濾的取樣。強弱是 11:00 時比大盤多 2 個百分點以上或少 2 個百分點以上，看後段表現。只統計不改選股推播，累積 20 日再議。") : null) : null;
   return h("div", {}, h("div", {class: "wrap"}, t), evGrid ? miniFold("影子對照（只記錄）", evGrid) : null,
     miniFold("被擋下的單", ledgerBox(P)), miniFold("凱利倉位與走勢圖（先觀察）", h("div", {}, kellyBox(P), compareChart(P))),
     h("p", {class: "note"}, "新口徑：漲停/跌停成交率 50%、停損滑價、封頂 -3.2%、maxDD 逐筆。" +
@@ -3379,14 +3424,16 @@ function ledgerBox(P) {
 function shadowPage() {
   var P = MARKET.paper || {}, sh = P.shadow || {}, S = MARKET.swing || {}, sp = S.perf || {};
   var box = h("div", {});
-  box.appendChild(h("p", {class: "note"}, "👻 影子計劃：只記錄對照、不改選股/推播/計分。升級門檻：當沖類 n≥20 且 PF>1.5；波段類滿 60 交易日、事件≥30；研究類累積 20 日。樣本不足明標，不灌水。"));
+  box.appendChild(h("div", {class: "vts"}, vtag("👻 只記錄", "key"), vtag("不影響選股・推播・計分", "warn")));
+  box.appendChild(tip("怎麼看、何時升級", h("div", {}, h("p", {}, "右上長條是樣本累積到門檻的進度。下面每列是勝率長條（虛線＝50%）、平均報酬和筆數，淡色＝不到 20 筆，先不要下結論。"),
+    h("p", {}, "升級門檻：當沖類 20 筆以上且獲利因子（PF）> 1.5；波段類滿 60 交易日、事件 30 筆以上；研究類累積 20 日。滿了還要週檢討判讀才升級。")), "shhow"));
   var stat = function (x) {  // {n, avgPct/avg, winRate/win, pf}
     if (!x || !x.n) return "樣本不足（0 筆）";
     var avg = x.avgPct != null ? x.avgPct : x.avg, win = x.winRate != null ? x.winRate : x.win;
     return x.n + " 筆・勝率 " + (win == null ? "—" : win + "%") + "・平均 " + fp(avg) +
       (x.pf != null ? "・PF " + f2(x.pf) : "");
   };
-  var eta = function (n, need) { return n >= need ? "✅ 樣本達門檻，待週檢討判讀" : "記錄中（" + n + "/" + need + "）"; };
+  var eta = function (n, need) { return n >= need ? "✅ 樣本達門檻（" + n + "/" + need + "），待週檢討判讀" : "記錄中（" + n + "/" + need + "）"; };
   var rows = [];
   var add = function (grp, name, status, perf, gate) { rows.push([grp, name, status, perf, gate]); };
   // 當沖/隔日沖影子
@@ -3506,18 +3553,39 @@ function shadowPage() {
     "（同一批短列可進事件配對、停損掛進場後最高價−k×ATR22只上移、鎖跌停順延不假設成交，未完成 " +
     (mx.open || 0) + " 筆、事件 " + (mx.events || 0) + "，12/30 新增）",
     "配對 n≥30 且 PF 與回吐同時優於現行移停再議；不改選股/推播/計分");
-  var cur = null, t = null;
+  // 每個計劃一張卡：進度條＋每組一列勝率條，原本的長文字收進「細節與門檻」（2026-12-31）
+  var amtRows = function (list) { var mxA = Math.max.apply(null, [1].concat((ep.topBuy || []).concat(ep.topSell || []).map(function (r) { return Math.abs(r.amt); })));
+    return h("div", {class: "dvs"}, (list || []).slice(0, 3).map(function (r) { return divRow(r.code + " " + r.name, r.amt, mxA, (r.amt > 0 ? "+" : "") + r.amt + " 億"); })); };
+  var pool = function (list, f) { return list && list.length ? h("div", {class: "vts"}, list.slice(0, 6).map(f), list.length > 6 ? vtag("＋" + (list.length - 6) + " 檔") : null) : null; };
+  var neg = vtag("沒有過濾的取樣，只看方向", "warn"), VIS = {
+    "SMC 結構進場": [["全部", {n: sm.n, avgPct: sm.avg, winRate: sm.winRate}]],
+    "凱利倉位顯示": kr.map(function (r) { return h("div", {}, divRow(r.label, r.f == null ? null : r.f * 100, 100, r.f == null ? null : "f* " + (r.f * 100).toFixed(0) + "%")); }).concat([h("div", {class: "tag"}, "f*＝理論下注比例，0 以下＝不該下注。都不到 20 筆的先不看。")]),
+    "做多品質分層": [["品質高", sh.qualityHigh], ["品質中", sh.qualityMid], ["品質低", sh.qualityLow]],
+    "投信加權排序": [["投信買", sh.trustBuy], ["沒買", sh.trustNone], ["昨天漲停", sh.prevLu]],
+    "做多 rr 門檻對照": [["風報 ≥1.2", sh.longHighRr], ["風報 <1.2", sh.longLowRr]],
+    "做空逆風": [["逆風", sh.shortHeadwind], ["順風", sh.shortNormal]],
+    "盤中訊號時段閘門": [["11 點後", sh.lateFlow]],
+    "第二進場（VWAP 回踩）": [["全部", P.secondEntry]],
+    "影子帳本（截斷/風控擋）": [["額度滿沒做", L.truncated], ["風控擋下", L.gated]],
+    "封板品質": [["品質高", sh.sealHigh], ["品質中", sh.sealMid], ["品質低", sh.sealLow], ["品質前 5", sh.sealTop5], ["成交前 5", sh.valTop5]],
+    "ORB 回測進場": [["全部", rs.orb], neg], "VWAP 回踩（全市場取樣）": [["全部", rs.vwapPullback], neg], "斐波回踩（5分BOS＋0.7–0.79區）": [["全部", rs.fibPullback], neg],
+    "盤中相對強弱 RS": [["比大盤強", rs.rsStrong], ["比大盤弱", rs.rsWeak], neg],
+    "ETF 被動買賣盤推估": [h("div", {class: "tag"}, (ep.date ? md(ep.date) + " " : "") + "推估買賣超最多"), amtRows(ep.topBuy), amtRows(ep.topSell), ["買盤後隔天", (ep.buy || {}).d1], ["賣盤後隔天", (ep.sell || {}).d1], vtag("未扣成本", "warn")],
+    "跌深反彈短打 A/B/C": [["A 價格", rbg.A], ["B 量價", rbg.B], ["C 籌碼", rbg.C], pool(rb.pool, function (r) { return vtag(r.code + " " + r.name + (r.trigger ? " 🚀" : ""), r.trigger ? "up" : ""); })],
+    "TTM Squeeze 波動壓縮突破 A/B/C": [["A 突破", sqg.A], ["B 加量", sqg.B], ["C 加法人", sqg.C], pool(sq.pool, function (r) { return vtag(r.code + " " + r.name + " " + r.sqDays + " 日"); })],
+    "蒙地卡羅重播（歷史候選 bootstrap）": mc.n ? [outcomeBar(mc.targetPct, mc.stopPct, mc.neitherPct), h("div", {class: "vts"}, vtag("平均 " + fp(mc.avgPct), cls(mc.avgPct)), vtag("重播範圍 " + fp(mcev.p5) + "～" + fp(mcev.p95)))] : null,
+    "短中長三列可進計畫": [["20 日", pp.d20], ["60 日", pp.d60], ["120 日", pp.d120]], "EMA 上穿（12/26・50/200）": [["5 日", ee.d5], ["10 日", ee.d10], ["20 日", ee.d20]],
+    "法人價量方向分": ["支撐", "中性", "出貨", "逆勢接"].map(function (k) { return [k, ((sp.dir || {}).d20 || {})[k]]; }),
+    "均線出場對照（破5減半/破10全出 vs 移動停利）": [["均線出場", mx.maExit], ["移動停利", mx.trail]], "ATR 移動出場 A/B（Chandelier 2.5/3.0×ATR22）": [["移動停利", mx.trail], ["ATR 2.5 倍", mx.ch25], ["ATR 3 倍", mx.ch30]]
+  };
+  var cur = null;
   rows.forEach(function (r) {
-    if (r[0] !== cur) {
-      cur = r[0];
-      box.appendChild(h("h4", {}, "👻 " + cur + "影子"));
-      t = h("table", {class: "tbl"}, h("tr", {}, h("th", {}, "計劃"), h("th", {}, "狀態・績效・門檻")));
-      box.appendChild(h("div", {class: "wrap"}, t));
-    }
-    t.appendChild(h("tr", {}, h("td", {style: "text-align:left;white-space:normal;vertical-align:top"}, h("b", {}, r[1])),
-      h("td", {style: "text-align:left;white-space:normal;word-break:break-word"}, r[2],
-        h("div", {class: "tag", style: "white-space:normal"}, r[3]),
-        h("div", {class: "tag", style: "white-space:normal"}, "門檻：" + r[4]))));
+    if (r[0] !== cur) { cur = r[0]; box.appendChild(h("h3", {}, cur)); }
+    var pm = /(\d+)\/(\d+)）/.exec(r[2]), v = VIS[r[1]], isG = function (g) { return Array.isArray(g); };
+    box.appendChild(h("div", {class: "card flat shc"},
+      h("div", {class: "t"}, h("b", {}, r[1]), pm ? progBar(+pm[1], +pm[2]) : h("span", {class: "vt wrap", style: "flex:0 1 auto"}, r[2])),
+      v && v.some(isG) ? (v.some(function (g) { return isG(g) && g[1] && g[1].n; }) ? [winHead(), v.map(function (g) { return isG(g) ? winRow(g[0], g[1], 20) : g; })] : [h("div", {class: "nd0", style: "margin:6px 0"}, "還沒有結果，累積中"), v.filter(function (g) { return !isG(g); })]) : v || null,
+      tip("細節與門檻", [h("p", {}, r[2]), h("p", {}, r[3]), h("p", {}, h("b", {}, "門檻："), r[4])], "sh" + r[1])));
   });
   box.appendChild(h("p", {class: "note"}, "原則：影子滿樣本、週檢討判讀才升級；不因短期好看提前套用。非投資建議。"));
   return box;
@@ -3526,13 +3594,12 @@ function shadowPage() {
 var LIGHT_IC = {"做多": "🔴", "休息": "🟡", "做空": "🟢"};
 function lightBox(L) {
   if (!L) return null;
-  return h("details", {class: "note"}, h("summary", {}, h("b", {}, LIGHT_IC[L.label] + " 盤前盤勢：" + (L.label === "休息" ? "休息（方向不明）" : "偏" + L.label.slice(1))), "・" + (L.score > 0 ? "+" : "") + L.score + " 分（只供參考）"),
-    L.parts.map(function (p) { return h("div", {class: "small"}, (p.s > 0 ? "＋1 " : p.s < 0 ? "−1 " : "　0 ") + p.k + "：" + (p.k.indexOf("成交值") === 0 ? f2(p.v) + " 倍" : p.k.indexOf("家數") > 0 ? p.v + "%" : fp(p.v))); }),
-    L.night != null ? h("div", {class: "small"}, "台指夜盤 " + fp(L.night) + "（參考，不計分）") : null,
-    h("div", {class: "small"}, "用 " + md(L.asof) + " 收盤資料。+2 分以上偏多、−2 分以下偏空。過去一年的測試還看不出照燈號做會比較好，所以不影響候選與通知。"));
+  return h("div", {}, h("span", {class: "tag"}, "🚦 盤前盤勢（參考）"), h("b", {}, LIGHT_IC[L.label] + " " + (L.label === "休息" ? "方向不明" : "偏" + L.label.slice(1)) + " " + (L.score > 0 ? "+" : "") + L.score),
+    h("div", {class: "tag", "aria-label": "分項"}, L.parts.map(function (p) { return h("span", {class: p.s > 0 ? "up" : p.s < 0 ? "down" : "", title: p.k, style: "margin-right:5px;font-size:15px"}, p.s > 0 ? "▲" : p.s < 0 ? "▼" : "－"); })),
+    tip("分項", [L.parts.map(function (p) { return h("div", {}, (p.s > 0 ? "▲ " : p.s < 0 ? "▼ " : "－ ") + p.k + " " + (p.k.indexOf("成交值") === 0 ? f2(p.v) + " 倍" : p.k.indexOf("家數") > 0 ? p.v + "%" : fp(p.v))); }),
+      L.night != null ? h("div", {}, "台指夜盤 " + fp(L.night) + "（不計分）") : null,
+      h("div", {}, "用 " + md(L.asof) + " 收盤。+2 以上偏多、−2 以下偏空。過去一年的測試還看不出照燈號做會比較好，所以不影響候選與通知。")], "light"));
 }
-function gradeText(x) { return "🏷️ " + x.grade + " 級・" + x.stage + (x.instType && x.instType !== "不明顯" ? "・" + x.instType + (x.instType === "疑似被動大單" ? "（推估）" : "") : ""); }
-function gradeTag(x) { return x.grade ? h("div", {class: "tag", style: "white-space:normal"}, gradeText(x)) : null; }
 function signalWatchBox() {
   var W = PERF && PERF.signalWatch; if (!W) return null;
   var box = h("div", {class: "rv"}), side = state.swSide || "short", mode = state.swMode || "hold", lt = state.swLight || "全部";
@@ -3830,28 +3897,31 @@ function renderDisp() {
   var sub = state.dispTab || "in";
   var lists = {in: D.active || [], upcoming: D.upcoming || [], risk: D.risk || [], noticed: D.noticed || [], exited: D.exited || []};
   var names = {in: "處置中", upcoming: "即將處置", risk: "再注意就處置", noticed: "最新注意", exited: "近期出關"};
-  box.appendChild(h("p", {class: "note"}, "公告資料至 " + md(MARKET.dispDate) + "（盤後公告）。處置中的股票分盤撮合、大額需預收款券，當沖幾乎做不了；「再注意就處置」是交易所公布的名單，明天起可能進處置。"));
+  box.appendChild(h("div", {class: "vts"}, vtag("公告到 " + md(MARKET.dispDate)), vtag("⛔ 處置中幾乎不能當沖", "warn")));
+  box.appendChild(tip("處置是什麼", "處置中的股票分盤撮合、大額需預收款券，當沖幾乎做不了；「再注意就處置」是交易所公布的名單，明天起可能進處置。資料是盤後公告。", "dispwhat"));
   box.appendChild(h("div", {class: "chips"}, Object.keys(names).map(function (k) {
     return h("button", {class: "chip btn" + (sub === k ? " on" : ""), onclick: function () { state.dispTab = k; render(); }}, names[k] + " " + lists[k].length); })));
   var rows = lists[sub];
   if (!rows.length) box.appendChild(h("p", {class: "note"}, "目前沒有。"));
   rows.forEach(function (r) {
     var s = BY_CODE[r.code], m = s && s.m;
-    var line;
-    if (sub === "in") line = [h("span", {class: "pill bad"}, (r.minutes ? r.minutes + "分盤" : "分盤撮合") + (r.level === 2 ? "・第二次" : "")),
-      "處置期 " + md(r.start) + " - " + md(r.end) + "｜還剩 " + (r.daysLeft || "?") + " 個交易日（含今天）", r.reason ? "｜" + r.reason : ""];
-    else if (sub === "upcoming") line = [h("span", {class: "pill bad"}, md(r.start) + " 起處置" + (r.minutes ? "・" + r.minutes + "分盤" : "") + (r.level === 2 ? "・第二次" : "")),
-      "處置期 " + md(r.start) + " - " + md(r.end), r.reason ? "｜" + r.reason : ""];
-    else if (sub === "risk") line = [h("span", {class: "pill"}, "最快 " + md(r.earliest) + " 起處置" + (r.second ? "（第二次）" : "")), r.text || ""];
-    else if (sub === "noticed") line = ["連續注意 " + r.cons + " 天｜近10日 " + r.c10 + " 次｜近30日 " + r.c30 + " 次"];
-    else line = [h("span", {class: "pill ok"}, md(r.end) + " 出關"), "處置期 " + md(r.start) + " - " + md(r.end) + (r.minutes ? "｜" + r.minutes + "分盤" : "")];
+    var line, mins = r.minutes ? vtag("⏱ " + r.minutes + " 分盤", r.minutes >= 20 ? "warn" : "") : null, second = r.level === 2 || r.second ? vtag("第二次", "warn") : null, why = r.reason ? tip("原因", r.reason, "dp" + sub + r.code) : null;
+    var span = h("span", {class: "tag"}, md(r.start) + "～" + md(r.end));
+    if (sub === "in") {   // 處置期走到哪裡：用日曆天算長條，剩餘天數用公告資料
+      var a0 = Date.parse(r.start), b0 = Date.parse(r.end), t0 = Date.parse(MARKET.dispDate), done = b0 > a0 ? (t0 - a0) / (b0 - a0) * 100 : null;
+      line = [h("div", {class: "vts"}, vtag("⛔ 剩 " + (r.daysLeft || "?") + " 個交易日", "key"), mins, second),
+        done == null || isNaN(done) ? span : h("div", {class: "dr"}, h("span", {class: "tag"}, md(r.start)), h("span", {class: "pg", style: "flex:1"}, h("span", {}, h("i", {style: "width:" + pc1(done)}))), h("span", {class: "tag"}, md(r.end) + " 出關")), why];
+    } else if (sub === "upcoming") line = [h("div", {class: "vts"}, vtag("📅 " + md(r.start) + " 起處置", "warn"), mins, second, span), why];
+    else if (sub === "risk") line = [h("div", {class: "vts"}, vtag("⚠️ 最快 " + md(r.earliest) + " 起處置", "warn"), second), r.text ? tip("公告", r.text, "dprisk" + r.code) : null];
+    else if (sub === "noticed") line = [h("div", {class: "vts"}, vtag("連續注意 " + r.cons + " 天", r.cons >= 2 ? "warn" : ""), vtag("近 10 日 " + r.c10 + " 次"), vtag("近 30 日 " + r.c30 + " 次"))];
+    else line = [h("div", {class: "vts"}, vtag("✅ " + md(r.end) + " 出關", "key"), mins, span)];
     box.appendChild(h("div", {class: "card" + (s ? "" : " flat"), onclick: s ? function () { openDetail(r.code); } : null},
       h("div", {class: "row1"}, h("b", {}, r.code + " " + (r.name || (s && s.p.name) || "")), h("span", {class: "tag"}, s ? (s.p.sec || "") + " " + mktName(s.p.mkt) : mktName(r.mkt || ""))),
       m ? h("div", {class: "nums"}, h("span", {}, h("b", {class: cls(m.chg)}, f2(m.close)), " ", h("span", {class: cls(m.chg)}, fp(m.chg))),
-        h("span", {}, "量 " + fi(m.vol) + " 張"), h("span", {}, "成交 " + f2(m.turnover) + " 億"), m.turnoverRate != null ? h("span", {}, "週轉 " + f2(m.turnoverRate) + "%") : null) : null,
+        h("span", {class: "tag"}, "成交 " + f1yi(m.turnover)), m.turnoverRate != null ? h("span", {class: "tag"}, "週轉 " + fmt1(m.turnoverRate) + "%") : null) : null,
       h("div", {class: "sub"}, line)));
   });
-  box.appendChild(h("p", {class: "note"}, "現行門檻（2026-12-18 新制）：6 日累積漲跌幅逾 35%（上市櫃統一）且與全體／同類平均差幅達 30 個百分點才列注意第 1 款；處置一般 5 個營業日、約每 2 分鐘撮合。注意次數只算最近一次處置結束後的注意公告；不是每一款注意都納入處置計算，實際以交易所公告為準。「6日近注意門檻」「當沖擁擠」「族群輪動」（族群成交值達前20日均量1.5倍＋龍頭漲停＋上漲家數六成）「三天未過高破五日線」為觀察標籤（2026-12-21 新增後兩者），先顯示不計分，兩週後檢討。"));
+  box.appendChild(tip("注意、處置門檻", "現行門檻（2026-12-18 新制）：6 日累積漲跌幅逾 35%（上市櫃統一）且與全體／同類平均差幅達 30 個百分點才列注意第 1 款；處置一般 5 個營業日、約每 2 分鐘撮合。注意次數只算最近一次處置結束後的注意公告；不是每一款注意都納入處置計算，實際以交易所公告為準。「6日近注意門檻」「當沖擁擠」「族群輪動」（族群成交值達前20日均量1.5倍＋龍頭漲停＋上漲家數六成）「三天未過高破五日線」為觀察標籤（2026-12-21 新增後兩者），先顯示不計分，兩週後檢討。", "disprule"));
   return box;
 }
 
@@ -3954,7 +4024,7 @@ function renderQuery() {
     }}, ps.name));
   });
   box.appendChild(pr);
-  box.appendChild(h("p", {class: "note"}, "「今日候選規則」會列出全部符合條件的股票；每日推播只取排名前 " + (MARKET.criteria.max_picks || 8) + " 檔（族群、法人優先）。條件會記在這支手機上。"));
+  box.appendChild(tip("說明", "「今日候選規則」會列出全部符合條件的股票；每日推播只取排名前 " + (MARKET.criteria.max_picks || 8) + " 檔（族群、法人優先）。條件會記在這支手機上。", "qnote"));
   var numFields = FIELDS.filter(function (f) { return f.t === "num"; });
   var selS = h("select", {onchange: function () { state.sortKey = selS.value; runQuery(); }},
     groupedOptions(numFields, state.sortKey, "排序："));
@@ -4051,7 +4121,7 @@ function buildOverlay() {
     }}, "🏦 分點"));
   overlay.appendChild(top);
   var bt = briefOf(m);
-  if (bt.length) { overlay.appendChild(h("div", {class: "one small", style: "margin:6px 0 0"}, "💡 " + briefLine(m, bt))); overlay.appendChild(briefTags(bt)); }
+  if (bt.length) { overlay.appendChild(briefTags(bt)); }
   var tabs = h("div", {class: "chips compact", style: "gap:2px;margin:4px 0"});
   [30, 60, 90, 120].forEach(function (n) {
     if (n <= p.c.length || n === 30) tabs.appendChild(chip(n + "日", CH.N === Math.min(n, p.c.length), function () { CH.N = Math.min(n, p.c.length); CH.e = null; buildOverlay(); }));
@@ -4414,16 +4484,19 @@ function detailTables() {
   var dd = md(p.dates[p.dates.length - 1]), nl = nearestLevel(pl, pv, lv, isS);
   var nxt = (MARKET.dates && PICKS && PICKS.tradeDate && PICKS.tradeDate > p.dates[p.dates.length - 1]) ? md(PICKS.tradeDate) : "下一交易日";
   // 隔日關鍵價位（樞紐）：收盤後就重算
-  if (pv) box.appendChild(kv("隔日關鍵價位（" + dd + " 收盤後計算，" + nxt + " 用）", [
-    ["R2 第二壓力", f2(pv.R2) + "　" + dist(pv.R2), "up"], ["R1 第一壓力", f2(pv.R1) + "　" + dist(pv.R1), "up"],
-    ["P 樞紐（多空分界）", f2(pv.P) + "　" + dist(pv.P)],
-    ["S1 第一支撐", f2(pv.S1) + "　" + dist(pv.S1), "down"], ["S2 第二支撐", f2(pv.S2) + "　" + dist(pv.S2), "down"]]));
-  box.appendChild(kv((isS ? "做空" : "做多") + (CH.pick ? "進場條件（今日候選）" : "進場條件（依 " + dd + " 收盤試算，非候選）"), [
-    [isS ? "進場價（" + dd + " 低點下方一檔，先賣）" : "進場價（" + dd + " 高點上方一檔）", f2(pl.entry), "en"], ["停損價", f2(pl.stop), isS ? "up" : "down"], ["目標價", f2(pl.target), isS ? "down" : "up"],
+  var dsg = function (v) { return v == null ? null : sgp((v / m.close - 1) * 100); };
+  if (pv) box.appendChild(h("div", {class: "blk"}, h("h3", {}, "明天的關鍵價位"), h("div", {class: "vts"}, vtag(nxt + " 用"), vtag(dd + " 收盤算")),
+    priceScale({now: m.close, stop: null, lo: pv.P, hi: pv.P, label: "關鍵價位", marks: [{px: pv.S2, c: "down", t: "支撐 2"}, {px: pv.S1, c: "down", t: "支撐 1"}, {px: pv.R1, c: "up", t: "壓力 1"}, {px: pv.R2, c: "up", t: "壓力 2"}]}),
+    pxCells([["支撐 2", f2(pv.S2), dsg(pv.S2), "down"], ["支撐 1", f2(pv.S1), dsg(pv.S1), "down"], ["多空", f2(pv.P), dsg(pv.P), "en"], ["壓力 1", f2(pv.R1), dsg(pv.R1), "up"], ["壓力 2", f2(pv.R2), dsg(pv.R2), "up"]])));
+  var esg = function (v) { return pl.entry && v != null ? sgp((v / pl.entry - 1) * 100) : null; }, planBlk;
+  box.appendChild(planBlk = kv((isS ? "做空" : "做多") + "進場條件", [
     [isS ? "參考目標（進場下方最近支撐）" : "參考目標（進場上方最近壓力）", nl ? f2(nl[1]) + "（" + nl[0] + "，距進場 " + fp((nl[1] / pl.entry - 1) * 100) + "）" : "—", isS ? "down" : "up"],
-    ["風報比", f2(pl.rr) + (pl.rr != null && pl.rr >= rrMin ? "　達標" : "　未達 " + rrMin)],
     ["量能倍數", f2(m.volRatio) + " 倍"], ["成交金額", f2(m.turnover) + " 億"], ["前5日平均振幅", f2(m.amp5) + " %"],
     ["外資 / 投信買賣超", (p.f == null ? "—" : fi(p.f)) + " / " + (p.i == null ? "—" : fi(p.i)) + " 張"]]));
+  planBlk.insertBefore(h("div", {}, h("div", {class: "vts"}, CH.pick ? vtag("今日候選", "key") : vtag("不是候選，只是試算", "warn"), vtag("依 " + dd + " 收盤")),
+    priceScale({now: m.close, stop: pl.stop, lo: pl.entry, hi: pl.entry, label: "進場條件", marks: [{px: pl.target, c: isS ? "down" : "up", t: "目標"}]}),
+    pxCells([["🛑 停損", f2(pl.stop), esg(pl.stop), isS ? "up" : "down"], [isS ? "🎯 空進" : "🎯 進場", f2(pl.entry), isS ? "低點下一檔" : "高點上一檔", "en"], ["🏁 目標", f2(pl.target), esg(pl.target), isS ? "down" : "up"],
+      ["⚖️ 風報", f2(pl.rr), pl.rr != null && pl.rr >= rrMin ? "✅ 達標" : "⚠️ 未達 " + rrMin]])), planBlk.children[1]);
   var e = p.e || {}, nz = function (v, u, fn) { return v == null ? "—" : (fn || f2)(v) + (u || ""); };
   var dtTxt = e.dt == null ? "—" : !e.dt ? "否" : e.dts ? "可（暫停先賣後買）" : "可";
   box.appendChild(kv("籌碼與基本面", [
@@ -4447,14 +4520,14 @@ function detailTables() {
   box.appendChild(kv("均線", [["收盤", f2(m.close) + "（" + fp(m.chg) + "）", cls(m.chg)]].concat(MA_PERIODS.map(function (n) {
     return ["MA" + n, f2(m["ma" + n]) + "　" + (m["ma" + n] == null ? "" : "收盤相對 " + fp((m.close / m["ma" + n] - 1) * 100))]; }))
     .concat([["多頭排列（5>10>20>60）", m.bull == null ? "資料不足" : m.bull ? "是" : "否"]])));
-  if (isS) box.appendChild(h("p", {class: "note"}, "做空：進場＝昨低下方一檔（先賣後買）；停損＝昨高上方一檔（落在進場價 +" + Math.round((MARKET.short.high_stop_band[0] - 1) * 100) + "%～+" + Math.round((MARKET.short.high_stop_band[1] - 1) * 100) +
-    "% 內才採用），否則進場價 +" + (MARKET.short.stop_pct * 100) + "%；目標＝前波低點，限制在進場價 -" + (MARKET.short.target_min_pct * 100) + "%～-" + (MARKET.short.target_max_pct * 100) + "%。請先確認該檔可現股當沖先賣後買（平盤以下限制、融券／借券），這裡沒有檢查。"));
+  if (isS) box.appendChild(tip("做空價位怎麼算", "做空：進場＝昨低下方一檔（先賣後買）；停損＝昨高上方一檔（落在進場價 +" + Math.round((MARKET.short.high_stop_band[0] - 1) * 100) + "%～+" + Math.round((MARKET.short.high_stop_band[1] - 1) * 100) +
+    "% 內才採用），否則進場價 +" + (MARKET.short.stop_pct * 100) + "%；目標＝前波低點，限制在進場價 -" + (MARKET.short.target_min_pct * 100) + "%～-" + (MARKET.short.target_max_pct * 100) + "%。請先確認該檔可現股當沖先賣後買（平盤以下限制、融券／借券），這裡沒有檢查。", "dtshort"));
   var og = (MARKET.long || {}).open_gap;
-  box.appendChild(h("p", {class: "note"}, (pr.stop_amp ? "進場＝昨高上方一檔；停損＝進場價 − " + pr.stop_amp + " × 前5日平均振幅；目標＝進場價 + " + pr.target_amp + " × 前5日平均振幅（不超過漲停）" +
+  box.appendChild(tip("價位怎麼算", (pr.stop_amp ? "進場＝昨高上方一檔；停損＝進場價 − " + pr.stop_amp + " × 前5日平均振幅；目標＝進場價 + " + pr.target_amp + " × 前5日平均振幅（不超過漲停）" +
     (og ? "；開盤價需在昨收 " + (og[0] >= 0 ? "+" : "") + og[0] + "%～+" + og[1] + "% 之間才做，開太高或開低都不進場" : "") :
     "進場＝昨高上方一檔；停損＝昨低下方一檔（落在進場價 -" + Math.round((1 - pr.low_stop_band[1]) * 100) + "%～-" + Math.round((1 - pr.low_stop_band[0]) * 100) +
     "% 內才採用），否則進場價 -" + (pr.stop_pct * 100) + "%；目標＝前波高點，限制在進場價 +" + (pr.target_min_pct * 100) + "%～+" + (pr.target_max_pct * 100) + "%") +
-    "。壓力／支撐＝近60日轉折高低點（左右各3根K線）合併 1.2% 內的價位。隔日樞紐用最新一日高低收計算（P＝(高+低+收)/3，R1＝2P−低，S1＝2P−高，R2／S2＝P±(高−低)），每天收盤資料進來後自動重算。僅依公開資料與固定規則計算，不是投資建議，未使用今日試撮價。"));
+    "。壓力／支撐＝近60日轉折高低點（左右各3根K線）合併 1.2% 內的價位。隔日樞紐用最新一日高低收計算（P＝(高+低+收)/3，R1＝2P−低，S1＝2P−高，R2／S2＝P±(高−低)），每天收盤資料進來後自動重算。僅依公開資料與固定規則計算，不是投資建議，未使用今日試撮價。", "dtplan"));
   return box;
 }
 
