@@ -1,10 +1,8 @@
 {
  "tradeDate": "2027-01-04",
- "generatedAt": "2026-12-31T13:43:18+08:00",
+ "generatedAt": "2026-12-31T17:02:13+08:00",
  "reason": null,
- "warnings": [
-  "法人資料未取得，法人加分停用"
- ],
+ "warnings": [],
  "picks": [
   {
    "market": "TPEX",
@@ -15,9 +13,9 @@
    "stopPrice": 58.1,
    "targetPrice": 62.5,
    "riskReward": 1.32,
-   "volumeRatio": 4.41,
+   "volumeRatio": 4.47,
    "changePct": 9.91,
-   "turnoverYi": 2.65,
+   "turnoverYi": 2.61,
    "amp5": 4.5,
    "sector": "其他",
    "tags": [
@@ -25,10 +23,10 @@
     "營收成長",
     "昨日漲停"
    ],
-   "reason": "量4.4倍、成交2.6億、5日振幅4.5%、其他同族群3檔發動、月營收年增86%、昨日漲停（隔天常跳空，開高不追）",
+   "reason": "量4.5倍、成交2.6億、5日振幅4.5%、其他同族群3檔發動、月營收年增86%、昨日漲停（隔天常跳空，開高不追）",
    "posMax": [
     91,
-    183
+    181
    ],
    "atr14": 3.04,
    "atrStop": 56.9,
@@ -39,14 +37,14 @@
    "fibDays": 21,
    "ma20Dev": 18.11,
    "tgtHiPct": 4.34,
-   "avgVol5": 1615235,
+   "avgVol5": 1628011,
    "prevClose": 59.9,
    "openMin": 59.9,
    "openMax": 61.6,
    "openHi": 59.9,
    "quality": -1,
    "qualityTier": "低",
-   "turnoverRate": 6.08,
+   "turnoverRate": 6.17,
    "candleQ": 100,
    "candleBody": 1.0,
    "closePos": 1.0,
@@ -56,8 +54,8 @@
    "rotShadowRank": 1,
    "rank": 1,
    "stage": "漲多",
-   "instType": null,
-   "instNet5": null,
+   "instType": "不明顯",
+   "instNet5": 0.2,
    "grade": "B",
    "gradePts": 1,
    "gradeWhy": [
@@ -75,19 +73,20 @@
    "stopPrice": 663.0,
    "targetPrice": 704.0,
    "riskReward": 1.28,
-   "volumeRatio": 4.18,
+   "volumeRatio": 4.34,
    "changePct": 6.29,
-   "turnoverYi": 37.62,
+   "turnoverYi": 39.35,
    "amp5": 3.58,
    "sector": "其他電子",
    "tags": [
     "族群帶頭",
+    "投信買超",
     "營收成長"
    ],
-   "reason": "量4.2倍、成交37.6億、5日振幅3.6%、其他電子同族群4檔發動、月營收年增23%",
+   "reason": "量4.3倍、成交39.3億、5日振幅3.6%、其他電子同族群4檔發動、投信買超、月營收年增23%",
    "posMax": [
-    1387,
-    2774
+    1422,
+    2843
    ],
    "atr14": 33.75,
    "atrStop": 647.0,
@@ -98,14 +97,14 @@
    "fibDays": 21,
    "ma20Dev": 16.95,
    "tgtHiPct": 3.53,
-   "avgVol5": 2190091,
+   "avgVol5": 2234381,
    "prevClose": 659.0,
    "openMin": 659.0,
    "openMax": 678.0,
    "openHi": 678.0,
    "quality": -1,
    "qualityTier": "低",
-   "turnoverRate": 2.42,
+   "turnoverRate": 2.52,
    "candleQ": 69,
    "candleBody": 0.69,
    "closePos": 0.69,
@@ -115,13 +114,14 @@
    "rotShadowRank": 2,
    "rank": 2,
    "stage": "剛發動",
-   "instType": null,
-   "instNet5": null,
+   "instType": "疑似被動大單",
+   "instNet5": 19.1,
    "grade": "A",
-   "gradePts": 3,
+   "gradePts": 4,
    "gradeWhy": [
     "盤勢+1",
     "剛發動+1",
+    "法人+1",
     "量比+1"
    ]
   },
@@ -134,19 +134,20 @@
    "stopPrice": 391.0,
    "targetPrice": 423.0,
    "riskReward": 1.29,
-   "volumeRatio": 2.79,
+   "volumeRatio": 2.88,
    "changePct": 7.19,
-   "turnoverYi": 13.65,
+   "turnoverYi": 14.03,
    "amp5": 4.77,
    "sector": "電腦及週邊",
    "tags": [
     "族群帶頭",
+    "投信買超",
     "營收成長"
    ],
-   "reason": "量2.8倍、成交13.6億、5日振幅4.8%、電腦及週邊同族群5檔發動、月營收年增22%",
+   "reason": "量2.9倍、成交14.0億、5日振幅4.8%、電腦及週邊同族群5檔發動、投信買超、月營收年增22%",
    "posMax": [
-    598,
-    1197
+    606,
+    1212
    ],
    "atr14": 20.79,
    "atrStop": 384.0,
@@ -157,14 +158,14 @@
    "fibDays": 21,
    "ma20Dev": 20.46,
    "tgtHiPct": 4.57,
-   "avgVol5": 1575726,
+   "avgVol5": 1597048,
    "prevClose": 395.0,
    "openMin": 395.0,
    "openMax": 406.5,
    "openHi": 404.5,
    "quality": -1,
    "qualityTier": "低",
-   "turnoverRate": 2.2,
+   "turnoverRate": 2.27,
    "candleQ": 73,
    "candleBody": 0.69,
    "closePos": 0.75,
@@ -174,8 +175,8 @@
    "rotShadowRank": 3,
    "rank": 3,
    "stage": "漲多",
-   "instType": null,
-   "instNet5": null,
+   "instType": "不明顯",
+   "instNet5": -1.6,
    "grade": "B",
    "gradePts": 1,
    "gradeWhy": [
@@ -193,18 +194,19 @@
    "stopPrice": 49.95,
    "targetPrice": 53.3,
    "riskReward": 1.31,
-   "volumeRatio": 2.76,
+   "volumeRatio": 2.77,
    "changePct": 9.97,
-   "turnoverYi": 11.33,
+   "turnoverYi": 11.21,
    "amp5": 3.93,
    "sector": "汽車工業",
    "tags": [
+    "外資買超",
     "昨日漲停"
    ],
-   "reason": "量2.8倍、成交11.3億、5日振幅3.9%、昨日漲停（隔天常跳空，開高不追）",
+   "reason": "量2.8倍、成交11.2億、5日振幅3.9%、外資買超、昨日漲停（隔天常跳空，開高不追）",
    "posMax": [
-    587,
-    1174
+    584,
+    1169
    ],
    "atr14": 3.1,
    "atrStop": 48.3,
@@ -215,14 +217,14 @@
    "fibDays": 21,
    "ma20Dev": 33.07,
    "tgtHiPct": 3.9,
-   "avgVol5": 12137593,
+   "avgVol5": 12162188,
    "prevClose": 51.3,
    "openMin": 51.3,
    "openMax": 52.8,
    "openHi": 51.3,
    "quality": -1,
    "qualityTier": "低",
-   "turnoverRate": 7.92,
+   "turnoverRate": 7.96,
    "candleQ": 93,
    "candleBody": 0.82,
    "closePos": 1.0,
@@ -232,8 +234,8 @@
    "rotShadowRank": 4,
    "rank": 4,
    "stage": "漲多",
-   "instType": null,
-   "instNet5": null,
+   "instType": "不明顯",
+   "instNet5": -0.4,
    "grade": "B",
    "gradePts": 1,
    "gradeWhy": [
@@ -254,19 +256,20 @@
    "stopPrice": 15.05,
    "targetPrice": 14.05,
    "riskReward": 2.33,
-   "volumeRatio": 4.58,
+   "volumeRatio": 4.59,
    "changePct": -0.99,
-   "turnoverYi": 2.24,
+   "turnoverYi": 2.28,
    "amp5": 5.92,
    "sector": "其他",
    "tags": [
     "放量不漲",
-    "族群同弱"
+    "族群同弱",
+    "外資賣超"
    ],
-   "reason": "前日大漲後放量不漲（-1.0%）、量4.6倍、成交2.2億、其他同族群3檔轉弱",
+   "reason": "前日大漲後放量不漲（-1.0%）、量4.6倍、成交2.3億、其他同族群3檔轉弱、外資賣超",
    "posMax": [
-    79,
-    159
+    80,
+    160
    ],
    "atr14": 0.99,
    "atrStop": 15.75,
@@ -277,15 +280,16 @@
    "fibDays": 21,
    "ma20Dev": -2.2,
    "tgtHiPct": -22.16,
-   "avgVol5": 5447381,
+   "avgVol5": 5455216,
    "rank": 1,
    "stage": "其他",
-   "instType": null,
-   "instNet5": null,
-   "grade": "C",
-   "gradePts": 0,
+   "instType": "漲但法人賣",
+   "instNet5": -9.3,
+   "grade": "B",
+   "gradePts": 1,
    "gradeWhy": [
     "盤勢-1",
+    "法人+1",
     "量比+1"
    ]
   },
@@ -299,19 +303,20 @@
    "stopPrice": 68.8,
    "targetPrice": 64.1,
    "riskReward": 2.36,
-   "volumeRatio": 2.87,
+   "volumeRatio": 2.88,
    "changePct": 1.65,
-   "turnoverYi": 7.35,
+   "turnoverYi": 7.48,
    "amp5": 8.12,
    "sector": "資訊服務",
    "tags": [
     "放量不漲",
-    "族群同弱"
+    "族群同弱",
+    "外資賣超"
    ],
-   "reason": "前日大漲後放量不漲（+1.6%）、量2.9倍、成交7.3億、資訊服務同族群2檔轉弱",
+   "reason": "前日大漲後放量不漲（+1.6%）、量2.9倍、成交7.5億、資訊服務同族群2檔轉弱、外資賣超",
    "posMax": [
-    328,
-    655
+    330,
+    661
    ],
    "atr14": 4.52,
    "atrStop": 72.0,
@@ -322,11 +327,11 @@
    "fibDays": 21,
    "ma20Dev": 5.49,
    "tgtHiPct": -9.59,
-   "avgVol5": 4994117,
+   "avgVol5": 5005959,
    "rank": 2,
    "stage": "剛發動",
-   "instType": null,
-   "instNet5": null,
+   "instType": "不明顯",
+   "instNet5": 0.8,
    "grade": "C",
    "gradePts": 0,
    "gradeWhy": [
@@ -495,6 +500,14 @@
     "prevLimitUp": true
    },
    {
+    "symbol": "7714",
+    "name": "創泓科技",
+    "market": "TPEX",
+    "prevClose": 282.0,
+    "canShort": true,
+    "prevLimitUp": true
+   },
+   {
     "symbol": "7767",
     "name": "仁大資訊",
     "market": "TPEX",
@@ -513,7 +526,7 @@
   ],
   "regime": {
    "label": "盤整",
-   "dist": 5.22,
+   "dist": 5.2,
    "slope": 0.45,
    "asof": "2026-12-31"
   }
@@ -530,7 +543,7 @@
    },
    {
     "k": "櫃買離月線（推估）",
-    "v": 5.41,
+    "v": 5.38,
     "s": 1
    },
    {
@@ -540,11 +553,11 @@
    },
    {
     "k": "成交值÷20 日均",
-    "v": 0.86,
+    "v": 0.88,
     "s": 0
    }
   ],
-  "night": null
+  "night": -0.35
  },
  "longObserve": true,
  "shortObserve": true,
