@@ -336,7 +336,7 @@ body{background:linear-gradient(180deg,#eef3f9 0,var(--bg) 220px)}
 .tip>summary::-webkit-details-marker{display:none}.tip>summary::before{content:"ⓘ";margin-right:5px}.tip>summary::after{content:"▾";margin-left:4px;font-weight:400}.tip[open]>summary::after{content:"▴"}
 .tipb{padding:2px 0 6px;line-height:1.65}.tipb p,.tipb ul{margin:3px 0}.tipb .note{margin:3px 0}
 .vts{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
-.vt{display:inline-flex;align-items:center;font-size:12.5px;font-weight:600;line-height:1.4;padding:2px 8px;border-radius:7px;background:var(--chip);color:var(--fg);white-space:nowrap}
+.vt{display:inline-block;font-size:12.5px;font-weight:600;line-height:1.4;padding:2px 8px;border-radius:7px;background:var(--chip);color:var(--fg);white-space:nowrap}
 .vt.up{color:var(--up);background:color-mix(in srgb,var(--up) 11%,transparent)}.vt.down{color:var(--down);background:color-mix(in srgb,var(--down) 12%,transparent)}
 .vt.warn{color:#b45309;background:#f59e0b26}.vt.nd{background:none;border:1px dashed var(--mute);color:var(--mute);font-weight:500}.vt.key{background:var(--accent);color:#fff}
 :root[data-theme=dark] .vt.warn{color:#fbbf24}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .vt.warn{color:#fbbf24}}
@@ -374,7 +374,8 @@ body{background:linear-gradient(180deg,#eef3f9 0,var(--bg) 220px)}
 .hz{display:grid;grid-template-columns:62px minmax(0,1fr) 62px;gap:8px;align-items:center;padding:6px 0;font-size:13px}.hz .s{font-weight:700;line-height:1.3}.hz .r{text-align:right;line-height:1.3}
 .evr{display:grid;grid-template-columns:44px minmax(0,1fr) 74px 60px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);cursor:pointer;font-size:14px}.evr .dt{height:10px}.evr>b{text-align:right}
 .shc{padding:11px 13px;margin:8px 0;cursor:default}.shc .t{display:flex;justify-content:space-between;align-items:center;gap:10px}.shc .t>b{min-width:0;overflow-wrap:anywhere}.shc .t>.vt{flex:none}
-.card .tip,.vc .tip{margin:2px 0 -4px}
+.vts>.tip{margin:-3px 0}.vts>.tip>summary{min-height:34px;padding:4px 6px}.vts>.tip[open]{flex-basis:100%}
+.pxc.five>div{padding:5px 4px}.pxc.five b{font-size:13px;letter-spacing:-.02em;white-space:nowrap}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="公杯會"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#122a4a"></head>
 <body>
