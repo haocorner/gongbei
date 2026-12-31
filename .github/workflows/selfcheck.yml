@@ -40,6 +40,8 @@ jobs:
           DISCORD_WEBHOOK_REBOUND: ${{ secrets.DISCORD_WEBHOOK_REBOUND }}
           DISCORD_WEBHOOK_OVERNIGHT: ${{ secrets.DISCORD_WEBHOOK_OVERNIGHT }}
           DISCORD_WEBHOOK_REPORT: ${{ secrets.DISCORD_WEBHOOK_REPORT }}
+          DISCORD_WEBHOOK_REPORT_POST: ${{ secrets.DISCORD_WEBHOOK_REPORT_POST }}
+          DISCORD_WEBHOOK_REPORT_PERF: ${{ secrets.DISCORD_WEBHOOK_REPORT_PERF }}
           SCHEDULE: ${{ github.event.schedule }}
           SLOT: ${{ inputs.slot || 'auto' }}
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
