@@ -39,6 +39,8 @@ jobs:
           DISCORD_WEBHOOK_REBOUND: ${{ secrets.DISCORD_WEBHOOK_REBOUND }}
           DISCORD_WEBHOOK_OVERNIGHT: ${{ secrets.DISCORD_WEBHOOK_OVERNIGHT }}
           DISCORD_WEBHOOK_REPORT: ${{ secrets.DISCORD_WEBHOOK_REPORT }}
+          DISCORD_WEBHOOK_REPORT_POST: ${{ secrets.DISCORD_WEBHOOK_REPORT_POST }}
+          DISCORD_WEBHOOK_REPORT_PERF: ${{ secrets.DISCORD_WEBHOOK_REPORT_PERF }}
           GH_TOKEN: ${{ github.token }}   # 只給 relay.py 觸發盤後更新
         # 每 2 分鐘把即時檔（live_events.json，含台指期夜盤分K）推上去，網站夜盤即時更新
         run: |
