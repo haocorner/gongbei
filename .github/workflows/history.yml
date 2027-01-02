@@ -5,15 +5,16 @@ on:
     paths: ["fetch.py", ".github/workflows/history.yml"]
 permissions:
   contents: write
+  actions: read
 jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
-        args: ["2023-12-01 2024-06-30 2024H1 T", "2024-07-01 2024-12-31 2024H2 T", "2025-01-01 2025-06-30 2025H1 T", "2025-07-01 2025-12-28 2025H2 T", "2025-12-29 2026-06-05 2026H1inst T inst"]
+        args: ["2025-07-01 2025-12-28 2025H2 O", "2025-01-01 2025-06-30 2025H1 O", "2024-07-01 2024-12-31 2024H2 O", "2023-12-01 2024-06-30 2024H1 O", "2025-12-29 2026-06-05 2026H1inst O inst"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -21,6 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: python -u fetch.py main_src/daytrade ${{ matrix.args }}
+        env: {GH: "${{ github.token }}"}
       - run: |
           git config user.name "dt-bot"; git config user.email "dt-bot@users.noreply.github.com"
           git add data; git commit -m "history: ${{ matrix.args }}" || exit 0

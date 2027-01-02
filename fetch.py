@@ -62,15 +62,26 @@ out = json.load(gzip.open(path)) if os.path.exists(path) else {}       # 接著�
 twse = json.load(gzip.open(os.path.join(OUT, "market.json.gz")))["twse"]; days = [d for d in sorted(twse) if a <= d <= b]
 KEYS = ("open", "high", "low", "close", "change", "volume", "value"); bad = 0; t0 = time.time()
 todo = [d for d in days if d not in out]; print("交易日", len(days), "待抓", len(todo))
+def busy():      # 每日更新正在跑就讓路，不跟它搶櫃買
+    try:
+        q = urllib.request.Request(f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/dt.yml/runs?status=in_progress&per_page=1", headers={"Authorization": "Bearer " + os.environ["GH"]})
+        return json.load(urllib.request.urlopen(q, timeout=20))["total_count"] > 0
+    except Exception as e: print("查不到每日更新狀態", repr(e)[:100]); return False
+
+
+last = []        # 最近 30 天的成敗：失敗超過 8 天就停
 for n, d in enumerate(todo, 1):
+    while n % 5 == 1 and busy(): print("每日更新在跑，等 60 秒", d); time.sleep(60)
     try:
         q = {} if only_inst else {c: [mkt] + [r.get(k) for k in KEYS] for c, r in S.fetch_by_date(run, cfg, "twse" if mkt == "T" else "tpex", date.fromisoformat(d)).items()}
         if not only_inst and len(q) < 300: raise ValueError(f"行情只有 {len(q)} 檔")
         i = (S.fetch_inst_twse_by_date if mkt == "T" else S.fetch_inst_tpex_by_date)(run, cfg, d)
-        out[d] = {"q": q, "i": {c: [v["foreign"], v["trust"]] for c, v in i.items() if len(c) == 4 and c[0] != "0"}, "done": mkt}; bad = 0
+        out[d] = {"q": q, "i": {c: [v["foreign"], v["trust"]] for c, v in i.items() if len(c) == 4 and c[0] != "0"}, "done": mkt}; bad = 0; last.append(0)
     except Exception as e:
-        bad += 1; print("失敗", d, repr(e)[:200])
+        bad += 1; last.append(1); print("失敗", d, repr(e)[:200])
         if bad >= 3: print("連續失敗 3 天，來源可能掛了，先停"); break
+    if sum(last[-30:]) > 8: print("最近 30 天失敗超過 8 天，先停"); break
+    time.sleep(1)
     if n % 30 == 0: dump(name, out)
     if time.time() - t0 > 100 * 60: print("時間到，先存檔"); break
 dump(name, out); print("完成", len(out), "/", len(days))
