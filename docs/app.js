@@ -3384,6 +3384,15 @@ function shadowPage() {
     " 筆，只標示不擋單。回撤降倉（只套 B 帳）：觸發 " + (tu.ddTriggers || 0) + " 次・降倉日 " +
     (tu.ddDays || 0) + " 日（回撤 ≥5% 縮 20%、≥10% 再縮 20%）。" + (tu.note || "") + "（1/2 新增）",
     "配對 n≥30 且 B 的 PF 與回撤同時不劣於 A 才建議套用；不改選股/推播/分倉");
+  var op = P.optimize || {}, ono = op.overnight || {}, ops = op.pickShort || {}, oss = op.scanSegment || {}, odd = op.dedup || {};
+  add("當沖", "優化配對（隔日沖降倉/封單濾網・選空嚴濾網）", eta((ono.a || {}).n || 0, op.pairMinN || 30),
+    "隔日沖 A現行50% " + tustat(ono.a) + "；B降倉25% " + tustat(ono.b) + "；C封單品質≥" + (ono.sealMin == null ? "—" : ono.sealMin) + "（中位暫定）" + tustat(ono.c) +
+    "。盤中選空 A現行 " + tustat(ops.a) + "；B嚴版（量比≥4・主動賣≥75%・跌1.5~3%，暫定）" + tustat(ops.b) + "，推播維持關閉。" +
+    "掃描口徑分段：12/31前 " + ((oss.before || {}).perDay || 0) + " 則/日 vs 12/31起 " + ((oss.after || {}).perDay || 0) +
+    " 則/日（背景錯開全覆蓋，PF分段看）；pick去重重複 " + ((oss.after || {}).pickDup || 0) + "。" +
+    "影子去重：跌深好股 " + (odd.reboundN || 0) + "・九策略 " + (odd.stratN || 0) + "・重疊 " + (odd.overlapN || 0) +
+    "（" + (odd.overlapRate == null ? "—" : odd.overlapRate + "%") + "）・去重後 " + (odd.dedupN || 0) + "。（1/2 新增）",
+    "配對 n≥30 週檢討判讀才建議套用；不改選股/分倉/推播");
   add("當沖", "做多品質分層", eta((sh.qualityHigh || {}).n || 0, 20),
     "高 " + stat(sh.qualityHigh) + "；中 " + stat(sh.qualityMid) + "；低 " + stat(sh.qualityLow), "n≥20 再議排序加權");
   add("當沖", "投信加權排序", eta((sh.trustBuy || {}).n || 0, 20),
@@ -3495,6 +3504,8 @@ function shadowPage() {
     "海龜三件套（ATR sizing 配對）": [["A 現行分倉", tua], ["B 海龜 sizing", tub],
       vtag("族群超限 " + ((tu.sectorOver || {}).groups || 0) + " 組・只標示不擋", (tu.sectorOver || {}).groups ? "warn" : "key"),
       vtag("回撤降倉觸發 " + (tu.ddTriggers || 0) + " 次・只套 B 帳", "key")],
+    "優化配對（隔日沖降倉/封單濾網・選空嚴濾網）": [["隔日沖A現行", ono.a], ["隔日沖B降倉", ono.b], ["隔日沖C封單濾網", ono.c], ["選空A現行", ops.a], ["選空B嚴版", ops.b],
+      vtag("掃描口徑12/31起全覆蓋・PF分段看", "warn"), vtag("影子重疊 " + (odd.overlapRate == null ? "—" : odd.overlapRate + "%") + "・去重後 " + (odd.dedupN || 0), "key")],
     "做多品質分層": [["品質高", sh.qualityHigh], ["品質中", sh.qualityMid], ["品質低", sh.qualityLow]],
     "投信加權排序": [["投信買", sh.trustBuy], ["沒買", sh.trustNone], ["昨天漲停", sh.prevLu]],
     "做多 rr 門檻對照": [["風報 ≥1.2", sh.longHighRr], ["風報 <1.2", sh.longLowRr]],

@@ -20,7 +20,7 @@ import glob
 import json
 import os
 
-from . import overnight, turtle
+from . import optimize, overnight, turtle
 from .marks import quality_score, quality_tier
 
 CAPITAL = 1_000_000
@@ -169,6 +169,8 @@ NOTES = [{"date": d, "text": t} for d, t in (
     ("2026-12-25", "修正：盤中訊號額度降到 5% 後每筆仍用 10 萬，做多訊號一筆都進不了帳；改成依額度縮小每筆金額，歷史重算"),
     ("2026-12-25", "隔日沖只算買得到的（使用者拍板）：收漲停／跌停的股票，盤中 12:00 後有買得到（放空是賣得到）的紀錄才進帳，其餘另列對照；12/22 前沒留紀錄，一律不進帳，歷史重算"),
     ("2026-12-25", "做空候選每天最多 5 檔改 2 檔（使用者拍板），12/28 選股起生效；以前的紀錄不重算"),
+    ("2026-12-31", "盤中掃描口徑改變：12/30盤後合併背景錯開掃描（每批每分鐘），12/31起全清單覆蓋；此前45秒預算常掃不完，盤中訊號量與PF分段看不可直接比（去重查核pick無重複）"),
+    ("2027-01-02", "優化配對影子（使用者拍板）：隔日沖降倉25%/封單品質濾網、盤中選空嚴濾網、影子去重統計；只記錄不改選股/分倉/推播"),
     ("2027-01-02", "海龜三件套影子（使用者拍板補上）：ATR sizing 配對帳（1%÷2×ATR）＋族群曝險 25% 封頂檢查（只標示不擋）＋回撤降倉階梯（只套 B 帳）；只記錄不改選股/分倉"),
     ("2026-12-25", "各策略分開計算（使用者要求）：每個策略各自一個 100 萬帳戶從頭重算，不再互相搶額度或觸發停手；原本的共用帳戶保留當對照，數字不變"),
 )]
@@ -377,6 +379,7 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
                 e["_whyIn"] = (e.get("t", "")[:5] + " 觸發" + (("・量比 " + str(e["ratio"])) if e.get("ratio") else "")).strip("・ ")
                 flow_by_date.setdefault(date, []).append(e)
     # 隔日沖：依建議出場報酬結算（強勢漲停/急跌翻紅/跌停放空/弱勢放空），做空減半；依成交值排序供曝險截斷
+    on_events = []   # 優化配對：買得到的隔日沖逐筆（含sealQ）
     on_blocked = []   # 收在漲跌停、沒有買得到紀錄的隔日沖：不進帳，只列對照（2026-12-25）
     on_rows = []   # 封板品質影子：隔日沖逐筆（sealQ/成交值/結算%）
     on_label = {"lu": "隔日沖・強勢漲停", "rev": "隔日沖・急跌翻紅", "ld": "隔日沖・跌停放空", "weak": "隔日沖・弱勢放空"}
@@ -398,6 +401,11 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
                             "val": x.get("val") or 0,
                             "net": round(ret - extra - ((0.08 - (d.get("borrowPct") or 0)) if x.get("side") == "short" else 0), 2)})
             ok = overnight.buyable(x, entries)
+            if ok:
+                on_events.append({"date": date, "code": x.get("c"), "side": x.get("side"),
+                                  "ret": on_rows[-1]["net"], "val": x.get("val") or 0,
+                                  "sealQ": x.get("sealQ"),
+                                  "fill": LIMIT_FILL if x.get("k") in ("lu", "ld") else 1.0})
             if not ok:
                 on_blocked.append({"net": on_rows[-1]["net"], "locked": ok is False})
                 continue
@@ -511,7 +519,27 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
         a = _agg(rows)
         a["avgPct"] = round(sum(r["pct"] for r in rows) / len(rows), 2) if rows else None
         return a
-    return {"ledger": {k: _led(v) for k, v in ledger.items()},
+    _base = os.path.dirname(os.path.normpath(reviews_dir))
+    def _load_rows(sub, key):
+        out = {}
+        for f in sorted(glob.glob(os.path.join(_base, sub, "*.json"))):
+            try:
+                out[os.path.basename(f)[:-5]] = json.load(open(f)).get(key) or []
+            except Exception:
+                continue
+        return out
+    _pick_short = [dict(e, date=d) for d, evs in flow_by_date.items() for e in evs
+                   if e.get("type") == "pick" and e.get("side") == "short"]
+    _flow_raw = {}
+    for f in sorted(glob.glob(os.path.join(flow_dir, "*.json"))):
+        try:
+            _flow_raw[os.path.basename(f)[:-5]] = json.load(open(f)).get("events") or []
+        except Exception:
+            continue
+    optimize_out = optimize.build(on_events, _pick_short, _flow_raw,
+                                  _load_rows("rebound", "rows"),
+                                  _load_rows(os.path.join("strategies", "signals"), "signals"))
+    return {"optimize": optimize_out, "ledger": {k: _led(v) for k, v in ledger.items()},
             "funnel": {**funnel, "triggerRate": round(funnel["triggered"] / funnel["total"] * 100) if funnel["total"] else None},
             "secondEntry": _led(second_entry),
             "buckets": bucket_rows, "shadow": shadow_out, "gatedSkipped": sim["gated"], "timeGated": sim["time_gated"],
