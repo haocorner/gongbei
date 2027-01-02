@@ -528,6 +528,9 @@ def cmd_backfill(cfg, args):
         if not twse:
             continue  # 休市
         tpex = S.fetch_by_date(run, cfg, "tpex", cur)
+        if not tpex:   # 只有上市的半天不存：存了以後就不會再補
+            run.note(f"{iso} 櫃買沒有資料，這天不存，先停；下次再補")
+            break
         prev = store.latest_before(iso)
         quotes = {**twse, **tpex}
         for code, r in quotes.items():

@@ -146,8 +146,9 @@ def get_json(st, url, cfg):
         raise StepError(f"JSON 解析失敗: {url}: {e}; 開頭={text[:120]!r}") from e
 
 
-def fetch_first(st, cfg, key, must=None, allow_empty=False, **fmt):
-    """依序試 config.endpoints[key] 的網址（備援），回傳 (rows, url, obj)。"""
+def fetch_first(st, cfg, key, must=None, allow_empty=False, on_date=None, **fmt):
+    """依序試 config.endpoints[key] 的網址（備援），回傳 (rows, url, obj)。
+    on_date：回應自己寫的日期（最外層 date）不是這天就不收，試下一個網址。"""
     urls = cfg["endpoints"].get(key) or []
     if not urls:
         die(st, f"config.endpoints.{key} 沒有設定網址", "到 config.json 補上網址（可用 `python run.py discover` 找）")
@@ -161,6 +162,11 @@ def fetch_first(st, cfg, key, must=None, allow_empty=False, **fmt):
             st.warn(str(e))
             continue
         rows = extract_rows(obj, must)
+        got = roc_date(obj.get("date")) if on_date and rows and isinstance(obj, dict) else None
+        if got and got != on_date:   # 2027-01-02：櫃買舊版網址不理會日期參數，永遠回最新一天
+            errs.append(f"{url} → 回的是 {got} 的資料，不是 {on_date}")
+            st.warn(errs[-1], "來源不理會日期參數，這份不收")
+            continue
         if rows:
             st.info("url", url)
             return rows, url, obj
@@ -458,7 +464,7 @@ def fetch_by_date(run, cfg, market, d):
         fmt = {"yyyymmdd": d.strftime("%Y%m%d"), "yyyy": d.strftime("%Y"), "mm": d.strftime("%m"),
                "dd": d.strftime("%d"), "roc_slash": f"{d.year - 1911}/{d.month:02d}/{d.day:02d}"}
         try:
-            rows, _, _ = fetch_first(st, cfg, f"{market}_quotes_by_date", must="收盤", **fmt)
+            rows, _, _ = fetch_first(st, cfg, f"{market}_quotes_by_date", must="收盤", on_date=iso, **fmt)
         except StepError:
             st.error, st.status = None, "warn"
             st.info("結果", "沒有資料（可能休市）")
