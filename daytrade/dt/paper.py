@@ -20,7 +20,7 @@ import glob
 import json
 import os
 
-from . import overnight
+from . import overnight, turtle
 from .marks import quality_score, quality_tier
 
 CAPITAL = 1_000_000
@@ -169,6 +169,7 @@ NOTES = [{"date": d, "text": t} for d, t in (
     ("2026-12-25", "修正：盤中訊號額度降到 5% 後每筆仍用 10 萬，做多訊號一筆都進不了帳；改成依額度縮小每筆金額，歷史重算"),
     ("2026-12-25", "隔日沖只算買得到的（使用者拍板）：收漲停／跌停的股票，盤中 12:00 後有買得到（放空是賣得到）的紀錄才進帳，其餘另列對照；12/22 前沒留紀錄，一律不進帳，歷史重算"),
     ("2026-12-25", "做空候選每天最多 5 檔改 2 檔（使用者拍板），12/28 選股起生效；以前的紀錄不重算"),
+    ("2027-01-02", "海龜三件套影子（使用者拍板補上）：ATR sizing 配對帳（1%÷2×ATR）＋族群曝險 25% 封頂檢查（只標示不擋）＋回撤降倉階梯（只套 B 帳）；只記錄不改選股/分倉"),
     ("2026-12-25", "各策略分開計算（使用者要求）：每個策略各自一個 100 萬帳戶從頭重算，不再互相搶額度或觸發停手；原本的共用帳戶保留當對照，數字不變"),
 )]
 
@@ -346,7 +347,8 @@ def solo_accounts(reviews, flow_by_date, picks_by_date, idx_changes, shared_trad
 
 def build(reviews_dir="data/reviews", flow_dir="data/flow",
           overnight_dir="data/overnight", taiex_path="data/taiex_hist.json"):
-    picks_by_date = {}     # picks 封存（量比/斐波/乖離/標籤）供品質與投信影子回連
+    picks_by_date = {}     # picks 封存
+    turtle_picks = {}      # 海龜配對用（含做空候選的 atr14/sector）（量比/斐波/乖離/標籤）供品質與投信影子回連
     _picks_dir = os.path.join(os.path.dirname(os.path.normpath(reviews_dir)), "picks")
     for f in sorted(glob.glob(os.path.join(_picks_dir, "*.json"))):
         try:
@@ -354,6 +356,9 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
         except Exception:
             continue
         picks_by_date[os.path.basename(f)[:-5]] = {pk.get("symbol"): pk for pk in d.get("picks") or []}
+        turtle_picks[os.path.basename(f)[:-5]] = {
+            pk.get("symbol"): pk for pk in (d.get("picks") or []) + (d.get("shorts") or [])
+            if isinstance(pk, dict)}
     funnel = {"total": 0, "triggered": 0, "miss": 0, "gap": 0, "openskip": 0, "nodata": 0, "other": 0}
     second_entry = []      # 第二進場影子：被開盤濾網/跳空擋掉者若照做的 whatIf 結算
     idx_changes = taiex_changes(taiex_path)
@@ -518,5 +523,6 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
             "trades": len(trades), "winRate": round(wins / len(trades) * 100) if trades else None,
             "maxDD": sim["max_dd"], "curve": curve, "recent": trades[-10:][::-1],
             "exposureCapPct": EXPOSURE_CAP_PCT, "skippedTrades": sim["skipped"], "floorSaved": sim["floor_saved"],
-            "byKind": kind_rows, "oldEquity": CAPITAL + sim["old_net"],
+            "byKind": kind_rows,
+            "turtle": turtle.build(trades, turtle_picks, curve, BUCKETS, bucket_of, CAPITAL), "oldEquity": CAPITAL + sim["old_net"],
             "oldRetPct": round(sim["old_net"] / CAPITAL * 100, 2)}

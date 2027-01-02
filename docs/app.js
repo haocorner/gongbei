@@ -3373,6 +3373,17 @@ function shadowPage() {
   add("當沖", "SMC 結構進場", eta(sm.n, 20), stat({n: sm.n, avgPct: sm.avg, winRate: sm.winRate, pf: sm.pf}), "n≥20・PF>1.5・2027-01-08 彙報");
   var kr = kellyRows(P), kn = kr.reduce(function (a, r) { return a + r.n; }, 0);
   add("當沖", "凱利倉位顯示", "顯示觀察中（合計 " + kn + " 筆）", kr.map(function (r) { return r.label + " " + r.n + "筆" + (r.f == null ? "" : " f*" + (r.f * 100).toFixed(0) + "%"); }).join("・") || "樣本不足", "顯示觀察，不改分倉");
+  var tu = P.turtle || {}, tua = tu.a || {}, tub = tu.b || {};
+  var tustat = function (x) { return x && x.n ? x.n + " 筆・勝率 " + x.winRate + "%・淨 " + (x.net >= 0 ? "+" : "") +
+    x.net.toLocaleString() + "・PF " + (x.pf == null ? "—" : f2(x.pf)) + "・回撤 " + fp(x.maxDD) : "累積中"; };
+  add("當沖", "海龜三件套（ATR sizing 配對）", eta(tu.pairN || 0, tu.pairMinN || 30),
+    "A 現行分倉 " + tustat(tua) + "；B 海龜 1%÷2×ATR " + tustat(tub) +
+    "（同事件配對，缺 ATR " + (tu.missingAtr || 0) + " 筆不進 B 帳不補值）。" +
+    "族群曝險上限 " + (tu.sectorCapPct || 25) + "%（暫定）：超限 " + ((tu.sectorOver || {}).groups || 0) +
+    " 組・未超 " + ((tu.sectorUnder || {}).groups || 0) + " 組・族群未知 " + (tu.sectorUnknown || 0) +
+    " 筆，只標示不擋單。回撤降倉（只套 B 帳）：觸發 " + (tu.ddTriggers || 0) + " 次・降倉日 " +
+    (tu.ddDays || 0) + " 日（回撤 ≥5% 縮 20%、≥10% 再縮 20%）。" + (tu.note || "") + "（1/2 新增）",
+    "配對 n≥30 且 B 的 PF 與回撤同時不劣於 A 才建議套用；不改選股/推播/分倉");
   add("當沖", "做多品質分層", eta((sh.qualityHigh || {}).n || 0, 20),
     "高 " + stat(sh.qualityHigh) + "；中 " + stat(sh.qualityMid) + "；低 " + stat(sh.qualityLow), "n≥20 再議排序加權");
   add("當沖", "投信加權排序", eta((sh.trustBuy || {}).n || 0, 20),
@@ -3481,6 +3492,9 @@ function shadowPage() {
   var neg = vtag("沒有過濾的取樣，只看方向", "warn"), VIS = {
     "SMC 結構進場": [["全部", {n: sm.n, avgPct: sm.avg, winRate: sm.winRate}]],
     "凱利倉位顯示": kr.map(function (r) { return h("div", {}, divRow(r.label, r.f == null ? null : r.f * 100, 100, r.f == null ? null : "f* " + (r.f * 100).toFixed(0) + "%")); }).concat([h("div", {class: "tag"}, "f*＝理論下注比例，0 以下＝不該下注。都不到 20 筆的先不看。")]),
+    "海龜三件套（ATR sizing 配對）": [["A 現行分倉", tua], ["B 海龜 sizing", tub],
+      vtag("族群超限 " + ((tu.sectorOver || {}).groups || 0) + " 組・只標示不擋", (tu.sectorOver || {}).groups ? "warn" : "key"),
+      vtag("回撤降倉觸發 " + (tu.ddTriggers || 0) + " 次・只套 B 帳", "key")],
     "做多品質分層": [["品質高", sh.qualityHigh], ["品質中", sh.qualityMid], ["品質低", sh.qualityLow]],
     "投信加權排序": [["投信買", sh.trustBuy], ["沒買", sh.trustNone], ["昨天漲停", sh.prevLu]],
     "做多 rr 門檻對照": [["風報 ≥1.2", sh.longHighRr], ["風報 <1.2", sh.longLowRr]],
