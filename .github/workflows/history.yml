@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        args: ["2025-07-01 2025-12-28 2025H2 O", "2025-01-01 2025-06-30 2025H1 O", "2024-07-01 2024-12-31 2024H2 O", "2023-12-01 2024-06-30 2024H1 O", "2025-12-29 2026-06-05 2026H1inst O inst"]
+        args: ["2025-07-01 2025-12-28 2025H2 O"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

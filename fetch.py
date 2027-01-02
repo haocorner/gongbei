@@ -4,7 +4,8 @@ from datetime import date, timedelta
 OUT = os.path.abspath("data"); R = os.path.abspath(sys.argv[1]); sys.path.insert(0, R); os.chdir(R)
 from dt import sources as S, overview as O, disposal as D
 from dt.debug import Run
-cfg = json.load(open("config.json", encoding="utf-8")); run = Run("history"); run.save_raw = lambda *a: None
+cfg = json.load(open("config.json", encoding="utf-8")); cfg["endpoints"]["tpex_quotes_by_date"] = cfg["endpoints"]["tpex_quotes_by_date"][:1]   # 舊版備援網址會回別天的資料（2025-10-02）
+run = Run("history"); run.save_raw = lambda *a: None
 FROM, TO = "2023-12-01", "2026-12-28"
 
 
