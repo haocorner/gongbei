@@ -94,6 +94,10 @@ function scale(o) {  // 價位尺：停損、進場上限、目標、收盤
       el("i", {class: "mk stop", style: "left:" + pos(X(o.stop))}), o.target != null ? el("i", {class: "mk up", style: "left:" + pos(X(o.target))}) : null, el("i", {class: "now", style: "left:" + pos(x)})])]);
 }
 function cells(L) { L = L.filter(Boolean); return el("div", {class: "pxc", style: "grid-template-columns:repeat(" + L.length + ",minmax(0,1fr))"}, L.map(function (c) { return el("div", {}, [el("div", {class: "tag"}, c[0]), el("b", {class: c[3] || ""}, c[1]), c[2] ? el("div", {class: "tag"}, c[2]) : null]); })); }
+function tk(v) {  // 換成掛得出去的價位（股價跳動單位）；算股數和虧損仍用原本的數字
+  if (v == null) return v;
+  var t = v < 10 ? 0.01 : v < 50 ? 0.05 : v < 100 ? 0.1 : v < 500 ? 0.5 : v < 1000 ? 1 : 5; return Math.round(Math.round(v / t) * t * 100) / 100;
+}
 function off(v, base) { return v == null || !base ? null : pct((v / base - 1) * 100); }
 function clamp(x) { return Math.max(0, Math.min(1, x)); }
 function fee(amt, sh) {  // 整股、零股各一張單，每張最低 20 元（0.1425% × 0.6）
@@ -163,19 +167,19 @@ function mergedCard(x) {
   return el("div", {class: "card"}, [
     el("div", {}, [el("span", {class: "name"}, x.s.code + " " + x.s.name), " ", el("span", {class: "tag"}, x.s.sec || "")]),
     scale({now: x.s.close, stop: x.s.stop, max: x.s.entryMax, target: x.s.target}),
-    cells([["🛑 停損", num(x.s.stop), off(x.s.stop, x.s.close), "dn"], ["🎯 開盤不超過", num(x.s.entryMax), null], ["🏁 目標", num(x.s.target), off(x.s.target, x.s.close), "up"]]),
+    cells([["🛑 停損", num(tk(x.s.stop)), off(x.s.stop, x.s.close), "dn"], ["🎯 開盤不超過", num(tk(x.s.entryMax)), null], ["🏁 目標", num(tk(x.s.target)), off(x.s.target, x.s.close), "up"]]),
     x.hits.length > 1 ? el("div", {class: "tag"}, x.hits.length + " 個策略選中，價位用第一個策略的") : null,
     el("div", {class: "chips"}, x.hits.map(function (s) { var d = days(s); return chip(D.names[s.strategy] + (d ? "・" + d : ""), false, function () { cur = s.strategy; all.list = 0; picks(); $("chips").scrollIntoView(); }); }))]);
 }
 function picks() {
-  var every = merged(), M2 = D.merged || {}, off = D.order.filter(function (k) { return M2[k] && D.on.indexOf(k) < 0; });
-  put("chips", [chip("全部 " + every.length + " 檔", cur === ALL, function () { cur = ALL; all.list = 0; picks(); })].concat(D.order.filter(function (k) { return off.indexOf(k) < 0; }).map(function (k) {
+  var every = merged(), M2 = D.merged || {}, gone = D.order.filter(function (k) { return M2[k] && D.on.indexOf(k) < 0; });
+  put("chips", [chip("全部 " + every.length + " 檔", cur === ALL, function () { cur = ALL; all.list = 0; picks(); })].concat(D.order.filter(function (k) { return gone.indexOf(k) < 0; }).map(function (k) {
     var n = D.signals.filter(function (s) { return s.strategy === k; }).length;
     return chip(D.names[k] + (D.on.indexOf(k) < 0 ? " 已停用" : " " + n), k === cur, function () { cur = k; all.list = 0; picks(); });
   })));
   if (cur === ALL) {
     var fresh = every.filter(function (x) { return x.fresh; }).length;
-    put("desc", [el("div", {class: "vts"}, [vt(every.length + " 檔"), D.streak ? vt("🆕 今天才選中 " + fresh + " 檔") : null, vt("排越前面不代表比較會漲", "warn")]), more("怎麼排的", [el("p", {}, D.signals.length + " 個訊號，合併後 " + every.length + " 檔" + (D.streak ? "，" + fresh + " 檔有策略今天才選中" : "") + "。被越多策略選中的排越前面，不代表比較會漲。點策略名稱看細節。" + off.map(function (k) { return D.names[k] + "已併進首頁的" + M2[k] + "，不再另外列，舊紀錄都還在。"; }).join(""))])]);
+    put("desc", [el("div", {class: "vts"}, [vt(every.length + " 檔"), D.streak ? vt("🆕 今天才選中 " + fresh + " 檔") : null, vt("排越前面不代表比較會漲", "warn")]), more("怎麼排的", [el("p", {}, D.signals.length + " 個訊號，合併後 " + every.length + " 檔" + (D.streak ? "，" + fresh + " 檔有策略今天才選中" : "") + "。被越多策略選中的排越前面，不代表比較會漲。點策略名稱看細節。" + gone.map(function (k) { return D.names[k] + "已併進首頁的" + M2[k] + "，不再另外列，舊紀錄都還在。"; }).join(""))])]);
     if (!every.length) return put("list", el("p", {class: "mute"}, "今天沒有符合的股票。"));
     return limited("list", every, mergedCard);
   }
@@ -192,7 +196,7 @@ function picks() {
         el("div", {class: "tag"}, Object.keys(s.parts).map(function (k) { return k + " " + (s.parts[k] == null ? "缺資料" : s.parts[k] + "/" + D.weights[s.strategy][k]); }).join("・"))])
         : el("div", {class: "tag"}, "資料不夠，不評分"),
       scale({now: s.close, stop: s.stop, max: s.entryMax, target: s.target}),
-      cells([["🛑 停損", num(s.stop), off(s.stop, s.close), "dn"], ["🎯 開盤不超過", num(s.entryMax), null], ["🏁 目標", num(s.target), off(s.target, s.close), "up"]]),
+      cells([["🛑 停損", num(tk(s.stop)), off(s.stop, s.close), "dn"], ["🎯 開盤不超過", num(tk(s.entryMax)), null], ["🏁 目標", num(tk(s.target)), off(s.target, s.close), "up"]]),
       sizeLine(s),
       el("div", {class: "vts"}, Object.keys(s.facts).map(function (k) { return s.facts[k] == null ? vt(k + " 資料不足", "nd") : vt(k.slice(-1) === "%" ? k.slice(0, -1) + " " + s.facts[k] + "%" : k + " " + s.facts[k]); })),
       aux.bigChg != null || aux.mgChg != null ? el("div", {class: "tag"}, "附註：" + [aux.bigChg != null ? "千張大戶週變化 " + aux.bigChg + " 個百分點" : "", aux.mgChg != null ? "融資增減 " + num(aux.mgChg) + " 張" : ""].filter(Boolean).join("、")) : null,

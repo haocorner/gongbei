@@ -102,6 +102,8 @@ def advice(stage, c, e):
     if stage == "base":
         go = f"還沒轉強，要先收盤站上 {e['trigger']:g}"
         return "watch", go + (f"，{e['chase']:g} 以上不追" if e["trigger"] <= e["chase"] else f"；站上後等拉回 {zone}")
+    if c < e["buyLow"]:                                       # 分類照舊（紀錄與排序不變），只是話要講對（2027-01-02）
+        return "zone", f"已跌到參考進場區 {zone} 下面，再跌到 {e['stop']:g} 就是停損"
     if c <= e["buyHigh"]:
         return "zone", f"已在參考進場區 {zone}"
     if c <= e["chase"]:

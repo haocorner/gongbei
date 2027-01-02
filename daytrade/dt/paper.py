@@ -20,7 +20,7 @@ import glob
 import json
 import os
 
-from . import optimize, overnight, turtle
+from . import optimize, overnight, perf, review, turtle
 from .marks import quality_score, quality_tier
 
 CAPITAL = 1_000_000
@@ -362,7 +362,7 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
             pk.get("symbol"): pk for pk in (d.get("picks") or []) + (d.get("shorts") or [])
             if isinstance(pk, dict)}
     funnel = {"total": 0, "triggered": 0, "miss": 0, "gap": 0, "openskip": 0, "nodata": 0, "other": 0}
-    second_entry = []      # 第二進場影子：被開盤濾網/跳空擋掉者若照做的 whatIf 結算
+    second_entry = []      # 被開盤濾網/跳空擋掉的候選若照做（欄位名沿用 secondEntry；頁面以前寫成 VWAP 回踩，其實從來沒有算過回踩）
     idx_changes = taiex_changes(taiex_path)
     # 盤中訊號（大單打入/盤中選股/大單連買連賣）：名目見 _ev_notional，ret 已扣 0.35% 成本、再扣滑價
     flow_by_date = {}
@@ -436,7 +436,10 @@ def build(reviews_dir="data/reviews", flow_dir="data/flow",
                 funnel[res] += 1
             else:
                 funnel["other"] += 1
-            wi = t.get("whatIf") or {}
+            # 檢討檔沒有存 whatIf，以前一直讀不到、永遠 0 筆（2027-01-02 修）：用績效頁同一個算法現算
+            pk = picks_by_date.get(_d, {}).get(t.get("symbol")) if res in ("gap", "openskip") else None
+            ok = pk and all(isinstance(t.get(k), (int, float)) and t[k] > 0 for k in ("open", "high", "low", "close"))
+            wi = perf._whatif(pk, t, review.review_cfg({})) if ok else {}
             if res in ("gap", "openskip") and wi.get("netPct") is not None:
                 second_entry.append({"date": _d, "code": t.get("symbol"), "reason": res,
                                      "pct": wi["netPct"], "net": round(100000 * wi["netPct"] / 100)})
