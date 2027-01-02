@@ -1,4 +1,4 @@
-"""網頁與紀錄修正（2027-01-02）：九策略單一策略空白、休市日誤報停擺、被擋候選永遠 0 筆、未平倉比拿錯欄。"""
+"""網頁與紀錄修正（2027-01-02）：九策略點單一策略名單不換、休市日誤報停擺、被擋候選永遠 0 筆、未平倉比拿錯欄。"""
 import json
 import re
 import subprocess
@@ -20,7 +20,7 @@ def node(code):
 
 
 def test_single_strategy_list_renders():
-    # picks() 裡有同名的 off 陣列，蓋掉算百分比的 off()，點任何單一策略都當掉、名單空白
+    # picks() 裡有同名的 off 陣列，蓋掉算百分比的 off()，點任何單一策略都當掉、名單停在「全部」不會換
     helpers = [n for n in re.findall(r"^function (\w+)\(", STRAT, re.M)]
     body = fn("picks", STRAT)
     names = {m for d in re.findall(r"\bvar ([^;]*);", body) for m in re.findall(r"(?:^|, )(\w+) =", d)}
