@@ -16,6 +16,7 @@ from .extra import load_extra
 from .debug import TZ, die
 from .marks import mkt_min
 from .screen import LONG_DEFAULT, short_cfg
+from .sources import INDUSTRY
 
 
 _load = store.load_json
@@ -44,7 +45,7 @@ def build_web(run, cfg, out_dir="docs"):
             if tm:
                 picks_tm[pk["symbol"]] = tm
         pick_codes = {p["symbol"] for p in picks}
-        sectors = _load(os.path.join("data", "sectors.json"), {}).get("map", {})
+        sectors = {c: INDUSTRY.get(v, v) for c, v in _load(os.path.join("data", "sectors.json"), {}).get("map", {}).items()}   # 舊快取可能還是代碼（91）
         rot = rotation.sector_rotation(snaps, sectors)  # 族群輪動觀察（2026-12-21，只顯示不計分）
         excl = _load(os.path.join("data", "exclusions.json"), {})
         inst = latest.get("inst") or {}

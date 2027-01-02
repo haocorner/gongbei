@@ -776,7 +776,7 @@ def options_plan(spot, bias, wave_fc, fib_fc, txo, pcr):
     else:
         ctx.append("TXO 即時權利金未取得，以下履約價以指數價位推算，實際權利金請以期交所報價為準。")
     if pcr:
-        ctx.append(f"Put/Call 未平倉比 {pcr:.0f}（>110 賣權部位偏重、氛圍偏空；<80 偏多氛圍）。")
+        ctx.append(f"Put/Call 未平倉比 {pcr:.0f}%（一般解讀：高於 100% 偏多、低於 100% 偏空，只當參考）。")
     zones = fib_fc.get("zones") or []
     sups = sorted([z["mid"] for z in zones if z["mid"] < spot], reverse=True)
     ress = sorted([z["mid"] for z in zones if z["mid"] > spot])
@@ -902,8 +902,9 @@ def build_outlook(run, cfg, night_chg=None):
     try:
         from . import overview as _ov
         _pcr = _ov.load().get("pcr") or {}
-        if _pcr:
-            pcr = _pcr[sorted(_pcr)[-1]][0]
+        # 每天存 [成交量比, 未平倉比]；這裡寫的是未平倉比，以前誤拿成交量比（2027-01-02）
+        _oi = [_pcr[d][1] for d in sorted(_pcr) if len(_pcr[d]) > 1 and _pcr[d][1] is not None]
+        pcr = _oi[-1] if _oi else None
     except Exception:  # noqa: BLE001
         pcr = None
     opt = options_plan(cur, {"score": score, "label": label}, wave_fc, fib_fc, txo, pcr)

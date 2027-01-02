@@ -103,7 +103,8 @@ def plans(closes, highs=None, lows=None, rsi=None, mg_warn=False, yoy=None, mom=
         state = "失效" if cl < ma20 * 0.97 else ("可進" if cl >= ma20 and (rsi is None or 45 <= rsi <= 65) else "觀察")
         out.append(mk("short", "短 5–20日", state, elo, ehi, "站回月線後回測守住", stop,
                       entry + 1.5 * risk, entry + 2.5 * risk, "守 MA10 或高點-2ATR", "10日未達+0.5R減碼",
-                      ["跌破月線3%"] if state == "失效" else []))
+                      ["跌破月線3%"] if state == "失效" else [] if state == "可進" else
+                      ["還沒站回月線"] if cl < ma20 else [f"RSI {rsi:.0f} 不在 45～65"]))
     # 中線 1–3 月：MA20>MA60 趨勢中回測 MA20–60
     if ma20 and ma60:
         elo, ehi = sorted((ma20, ma60))
@@ -114,7 +115,8 @@ def plans(closes, highs=None, lows=None, rsi=None, mg_warn=False, yoy=None, mom=
         state = "失效" if (cl < ma60 * 0.95 or (not trend and cl < ma20)) else ("可進" if trend and elo * 0.98 <= cl <= ehi * 1.05 else "觀察")
         out.append(mk("mid", "中 1–3月", state, elo, ehi, "月線>季線回測不破", stop,
                       entry + 2 * risk, entry + 3.5 * risk, "守 MA20 或高點-15%", "40日未達+1R檢討",
-                      ["月線<季線且價在月線下"] if state == "失效" else []))
+                      [] if state == "可進" else ["跌破季線5%" if cl < ma60 * 0.95 else "月線<季線且價在月線下"] if state == "失效" else
+                      ["月線還在季線下"] if not trend else ["在季線下方，等站回"] if cl < elo else ["離月線、季線太遠，等回測"]))
     # 長線 3–12 月：估值回檔分批 + 基本面閘門 + 站回 MA60 啟動
     fund_ok = (yoy is None or yoy >= 0) and (mom is None or mom >= -5)
     batches = [round(hi * f, 2) for f in (0.85, 0.75, 0.65)]
@@ -127,6 +129,8 @@ def plans(closes, highs=None, lows=None, rsi=None, mg_warn=False, yoy=None, mom=
     p["batches"] = batches
     if fund_ok and not price_ok:
         p["invalid"] = p["invalid"] + ["基本面過、價格未站回季線（不接飛刀）"]
+    elif fund_ok and cl > batches[0]:
+        p["invalid"] = p["invalid"] + ["還沒回檔到分批價"]
     out.append(p)
     return out
 
